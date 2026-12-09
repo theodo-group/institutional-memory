@@ -21,6 +21,7 @@ import os
 import sys
 import threading
 import traceback
+from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -129,15 +130,21 @@ def doc_files(doc_set: str) -> list[Path]:
     return sorted((REPO_ROOT / "synthetic-data" / doc_set).glob("*.md"))
 
 
-def build_user_message(question: str, doc_set: str) -> str:
+def build_user_message(question: str, doc_set: str, today: date | None = None) -> str:
+    # WARNING: the system prompt relies on a "Today's date: YYYY-MM-DD" line in the user message
+    # to judge fact validity; without it the agent falls back to its training cutoff.
+    from session_runner import _today_line
+
+    today_line = _today_line(today or date.today())
     if doc_set not in DOC_SETS:
-        return question
+        return f"{today_line}\n\n{question}"
     blocks = [
         f"=====  DOCUMENT: {p.name}  =====\n{p.read_text()}" for p in doc_files(doc_set)
     ]
     return (
         DOC_PREAMBLE[doc_set]
         + "\n\n".join(blocks)
+        + f"\n\n{today_line}"
         + "\n\n==================================================\n"
         + f"QUESTION: {question}"
     )
