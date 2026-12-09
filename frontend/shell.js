@@ -38,6 +38,7 @@ function emit(evt, data) {
   }
 }
 function setState(patch) {
+  if ("today" in patch && patch.today && patch.today === state.status?.today) patch = { ...patch, today: null };
   const changed = Object.keys(patch).filter((k) => state[k] !== patch[k]);
   if (!changed.length) return;
   Object.assign(state, patch);
@@ -334,6 +335,11 @@ document.getElementById("themeBtn").onclick = () => {
   document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
   try { localStorage.setItem("im.theme", document.documentElement.dataset.theme); } catch {}
 };
+
+on("state:today", () => renderDate());
+on("state:tenant", () => renderScope());
+on("state:user", () => renderScope());
+on("state:max_cost_cents", () => renderCap());
 
 /* ------------------------------------------------------------ keyboard */
 
