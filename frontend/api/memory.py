@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -202,7 +202,11 @@ def build_snapshot(sources: list[dict], scope: str, as_of: date, now: datetime |
 
 def _range(facts: list[dict]) -> dict:
     ds = [d for f in facts for d in (f["effective_from"], f["valid_until"]) if d]
-    return {"min": min(ds) if ds else None, "max": max(ds) if ds else None}
+    if not ds:
+        return {"min": None, "max": None}
+    hi = max(ds)
+    floor = (date.fromisoformat(hi) - timedelta(days=400)).isoformat()
+    return {"min": max(min(ds), floor), "max": hi}
 
 
 def _as_of(req) -> date:
