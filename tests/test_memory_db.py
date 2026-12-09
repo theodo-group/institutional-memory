@@ -187,3 +187,10 @@ def test_dangling_superseded_by_is_still_an_error():
     conn = memory_db.load({"/people.md": text}, "2026-12-09")
     kinds = {(i.kind, i.severity) for i in memory_db.integrity_report(conn, "2026-12-09")}
     assert ("dangling_supersession", "error") in kinds
+
+
+def test_bundled_memq_is_in_sync_with_sources():
+    import build_memq
+
+    bundled = (Path(__file__).resolve().parent.parent / "tools" / "memq.py").read_text()
+    assert bundled == build_memq.build(), "tools/memq.py is stale: run scripts/build_memq.py"
