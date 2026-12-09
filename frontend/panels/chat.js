@@ -1,4 +1,4 @@
-export const meta = { id: "chat", title: "Chat", icon: "💬", order: 10 };
+export const meta = { id: "chat", title: "Chat", icon: "chat", order: 10 };
 
 import { h, icon, badge, gauge, chip, toast, confirm, drawer, errorState, fmtUsd } from "/ui.js";
 
@@ -6,30 +6,6 @@ const STOP_TONE = { end_turn: "good", running: "info", budget_reached: "warn", r
 const STOP_LABEL = { end_turn: "done", budget_reached: "budget cap", retries_exhausted: "retries", stream_closed: "stream closed" };
 const SCOPE_TONE = { org: "violet", tenant: "teal", user: "warn" };
 
-const CSS = `
-.chat{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;height:100%;font:14px/1.45 var(--sans)}
-.chat .col{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
-.chat .card{border:1px solid var(--line);border-radius:var(--radius);padding:10px;background:var(--panel)}
-.chat .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.chat .hint{color:var(--muted);font-size:12px}
-.chat textarea{width:100%;min-height:64px;resize:vertical;border-radius:8px;border:1px solid var(--line);padding:8px;background:var(--bg);color:var(--ink);font:inherit}
-.chat input{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:3px 6px;width:70px}
-.chat .tr{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:160px}
-.chat .msg{white-space:pre-wrap;padding:8px 10px;border-radius:8px;background:var(--bg)}
-.chat .msg.q{background:var(--accent-soft)}
-.chat .tool{display:inline-flex;gap:6px;align-items:center;max-width:100%;border:0;border-left:3px solid var(--line);padding:2px 8px;border-radius:6px;background:var(--code);color:var(--ink2);cursor:pointer;font:12px var(--mono)}
-.chat .tool .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:460px}
-.chat .tool.w{border-left-color:var(--good);background:var(--good-soft)}
-.chat .tool.r{border-left-color:var(--read)}
-.chat .tool.q{border-left-color:var(--violet)}
-.chat .tool.err{border-left-color:var(--bad)}
-.chat .strip{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;padding:6px 2px;border-top:1px solid var(--line);color:var(--ink2)}
-.chat .hist{display:flex;justify-content:space-between;gap:6px;font-size:12px;padding:3px 0;border-bottom:1px solid var(--line)}
-.chat .hist b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.chat .over{color:var(--bad);font-weight:700;font-size:11px}
-.chat-pre{white-space:pre-wrap;word-break:break-word;font:12px var(--mono);background:var(--code);padding:8px;border-radius:6px}
-@media(max-width:900px){.chat{grid-template-columns:1fr}}
-`;
 
 const stopBadge = (r) => badge(`tone:${STOP_TONE[r] || "warn"}`, STOP_LABEL[r] || r || "?");
 
@@ -56,7 +32,7 @@ function toolKind(ev) {
 
 export function mount(el, ctx) {
   const root = h("div", { class: "chat" });
-  el.replaceChildren(h("style", {}, CSS), root);
+  el.replaceChildren(root);
   const S = { info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
   let disposed = false;
 
@@ -92,10 +68,8 @@ export function mount(el, ctx) {
   }
 
   async function refreshStats() {
-    const st = ctx.state || {};
-    const qs = new URLSearchParams({ tenant: st.tenant || "", user: st.user || "" });
     try {
-      S.stats = (await getJSON(`/api/chat/stats?${qs}`)).stats || {};
+      S.stats = (await ctx.api("/api/chat/stats", { query: { tenant: ctx.state.tenant || "", user: ctx.state.user || "" } })).stats || {};
       renderGauges();
     } catch { /* ignore */ }
   }
@@ -121,7 +95,7 @@ export function mount(el, ctx) {
       h("div", { class: "row", style: { marginTop: "8px" } }, icon("building"), tenants, icon("user"), users, btn)));
   }
 
-  let transcript, input, sendBtn, capInput, ctxLine;
+  let transcript, input, sendBtn;
 
   function renderComposer() {
     const docRow = h("div", { class: "row" });
@@ -133,31 +107,19 @@ export function mount(el, ctx) {
     drawDocs();
     input = h("textarea", { placeholder: "Ask the agent..." });
     input.value = S.info.default_question;
-    capInput = h("input", { type: "number", min: "0", value: String(ctx.state?.maxCostCents ?? S.info.default_max_cost_cents), title: "spend cap, US cents" });
-    ctxLine = h("span", { class: "hint" });
     sendBtn = h("button", { class: "btn primary", type: "button", onClick: send }, icon("up"), "Send");
     transcript = h("div", { class: "tr card" });
     left.replaceChildren(
       h("div", { class: "card col" }, input, docRow,
-        h("div", { class: "row" }, ctxLine, h("span", { class: "row", style: { marginLeft: "auto" } }, icon("coin"), capInput, "¢", sendBtn))),
+        h("div", { class: "row", style: { justifyContent: "flex-end" } }, sendBtn)),
       transcript);
-    updateCtx();
   }
-
-  function updateCtx() {
-    const s = ctx.state || {};
-    ctxLine?.replaceChildren(icon("building"), ` ${s.tenant || "-"}  `, icon("user"), ` ${s.user || "-"}  `, icon("calendar"), ` ${s.today || "today"}`);
-  }
-  const iv = setInterval(updateCtx, 1000);
 
   async function send() {
     if (S.running) return;
-    const st = ctx.state || {};
-    const body = {
-      question: input.value, tenant: st.tenant || null, user: st.user || null, today: st.today || null,
-      max_cost_cents: Number(capInput.value || 0), doc_sets: [...S.selDocs], memq: true,
-    };
+    const body = { question: input.value, ...ctx.scopeParams(), doc_sets: [...S.selDocs], memq: true };
     S.running = true;
+    ctx.emit("chat:running", true);
     sendBtn.disabled = true;
     S.tools.clear();
     transcript.replaceChildren(h("div", { class: "msg q" }, body.question));
@@ -185,6 +147,7 @@ export function mount(el, ctx) {
       } else if (ev.type === "store_stats") {
         S.stats[ev.scope] = ev.stats;
         renderGauges();
+        if (ev.live) ctx.emit("memory:changed", { scope: ev.scope });
       } else if (ev.type === "error" || ev.type === "ui.error") {
         transcript.append(h("div", { class: "msg" }, badge("tone:bad", "error"), " ", ev.message));
       } else if (ev.type === "final") {
@@ -202,6 +165,8 @@ export function mount(el, ctx) {
       handle({ type: "error", message: e.message });
     }
     S.running = false;
+    ctx.emit("chat:running", false);
+    ctx.emit("memory:changed", {});
     sendBtn.disabled = false;
     refreshHistory();
   }
@@ -228,6 +193,8 @@ export function mount(el, ctx) {
     refreshStats();
   }
 
+  ctx.on("state:tenant", refreshStats);
+  ctx.on("state:user", refreshStats);
   load();
-  return { unmount() { disposed = true; clearInterval(iv); S.drawer?.close(); el.replaceChildren(); } };
+  return { unmount() { disposed = true; S.drawer?.close(); el.replaceChildren(); } };
 }
