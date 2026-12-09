@@ -29,9 +29,19 @@ whose `valid_until` is on or before today is no longer true.
 MEMORY_SCHEMA = f"""\
 # Memory format ({MEMORY_SCHEMA_VERSION}) — mandatory
 
-Your persistent memory is mounted under `/mnt/memory/` (one directory per
-memory store, e.g. `/mnt/memory/institutional-memory/`). It survives across
-sessions and is machine-checked, so follow this format exactly.
+Your persistent memory is mounted under `/mnt/memory/`, one directory per
+mounted memory store. The first user message (and each mount's instructions)
+says which store is the org, tenant or user scope:
+- org: company-wide policies, processes, people, services. May be read-only in
+  sessions that bring no new documents; then do not try to write it.
+- tenant: facts about one customer only (`scope: tenant:<id>`).
+- user: what this user was told, their preferences (`scope: user:<id>`).
+Write each fact to the store of its scope. Memory survives across sessions and
+is machine-checked, so follow this format exactly.
+
+Documents for this session are read-only files under
+`/mnt/session/uploads/docs/` (listed in the first user message). Cite them by
+file name in `source`.
 
 Files in a store (flat, at the store root):
 - `INDEX.md` — first line `schema: {MEMORY_SCHEMA_VERSION}`, then a table
@@ -39,8 +49,15 @@ Files in a store (flat, at the store root):
 - `<topic>.md` — kebab-case topic files such as `prod-access.md`, `people.md`,
   `services.md`. They contain fact blocks. Headings and one-line notes are fine
   between blocks, but never restate claims in prose (prose goes stale).
-- `session-log.md` — one line appended per session:
+- `session-log.md` — one line appended per session, in the user store if one
+  is mounted, else in the org store:
   `- YYYY-MM-DD | Q: <question gist> | A: <answer gist> | changed: <fact ids>`
+
+Budgets (also given per mount): org 20 files / 40k chars, tenant 10 files /
+20k chars, user 5 files / 8k chars; at most 8k chars per file (4k in the user
+store). Keep claims short. Since fact blocks are never deleted, if a write would
+exceed the budget, still write it and add a final line to your answer:
+`MEMORY BUDGET EXCEEDED: <scope>`.
 
 Every remembered fact is one fenced block with the info string `fact`, one
 `key: value` per line, all keys lowercase, in this order:
@@ -102,9 +119,13 @@ When new information changes a fact:
    whose claim starts with `UNCLEAR:` and has `confidence: low`. The claim says
    what is unknown and who to ask. Gaps not tied to an existing fact go under a
    `gap.` subject.
-5. If a fact is found to have never been true, set `status: retracted` and
+5. If two sources of the SAME authority disagree and nothing (effective date,
+   an explicit "supersedes") says which is newer, keep BOTH facts active, add
+   `note: CONFLICT with <other id>` to each, and in your answer give the more
+   conservative reading and say that the sources conflict.
+6. If a fact is found to have never been true, set `status: retracted` and
    give the reason in `note`.
-6. If an active fact's `valid_until` is on or before today, it has expired:
+7. If an active fact's `valid_until` is on or before today, it has expired:
    mark it superseded by whatever replaced it, or record the new state as a new
    fact (e.g. a leave period that ended means the person is available again).
 Never delete a fact block. Rewriting a whole file is allowed only if every
@@ -115,7 +136,8 @@ MEMORY_PROTOCOL = """\
 # Memory protocol (mandatory)
 
 1. **At the start of EVERY session**, run `ls -R /mnt/memory/`, read each
-   store's `INDEX.md`, then read the topic files relevant to the question.
+   mounted store's `INDEX.md`, then read only the topic files relevant to the
+   question. Prefer tenant and user facts over org facts for that tenant/user.
 2. For each relevant fact, check it against today's date: only `active` facts
    with `effective_from <= today < valid_until` are true now.
 3. Read the documents you are given. Compare them with memory, subject by
@@ -126,10 +148,11 @@ MEMORY_PROTOCOL = """\
    - Service ownership and where to look things up
    - Customer-specific facts (scoped to the customer)
    - Known gaps (what the sources do not say)
-   Then update `INDEX.md` and append to `session-log.md`.
-5. Do NOT memorise: one-off questions or the user's personal situation, the
-   literal text of long documents (the doc itself is the source of truth), or
-   anything ephemeral.
+   Every write, rename or delete of a memory file must update that store's
+   `INDEX.md` in the same session. Then append to `session-log.md`.
+5. Do NOT memorise: one-off questions, the user's personal situation (except in
+   the user-scope store, whose job is exactly that), the literal text of long
+   documents (the doc itself is the source of truth), or anything ephemeral.
 """
 
 ANSWERING = """\

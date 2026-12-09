@@ -261,6 +261,16 @@ def test_overwrite_without_supersession_is_conflict():
     assert kinds(validate(facts, TODAY)) == ["conflicting_active"]
 
 
+def test_conflict_flagged_in_notes_is_a_warning():
+    text = block(subject="s.a", claim="x", note="CONFLICT with s.a@2026-01-01b", id="s.a@2026-01-01a") + block(
+        subject="s.a", claim="y", note="CONFLICT with s.a@2026-01-01a", id="s.a@2026-01-01b"
+    )
+    facts, errors = parse_file("/a.md", text)
+    assert errors == []
+    issues = validate(facts, TODAY)
+    assert kinds(issues) == ["flagged_conflict"] and issues[0].severity == "warning"
+
+
 def test_bounded_active_facts_do_not_conflict():
     text = block(subject="s.a", valid_until="2026-05-15") + block(subject="s.a", effective_from="2026-05-15")
     facts, _ = parse_file("/a.md", text)

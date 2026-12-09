@@ -13,6 +13,8 @@ After session 1, memory was free-form markdown. `/people-and-teams.md` had no "a
 
 ## Store layout
 
+Each scope has its own store, mounted at `/mnt/memory/<store-name>/`: `<prefix>-org`, `<prefix>-tenant-<tid>` and `<prefix>-user-<uid>`. The first user message says which mount is which. The org store may be read-only in Q&A-only sessions. Session documents are read-only files under `/mnt/session/uploads/docs/`. Budgets: org 20 files / 40k chars, tenant 10 / 20k, user 5 / 8k, and at most 8k chars per file (4k in the user store). Over budget, the agent still writes the fact and adds `MEMORY BUDGET EXCEEDED: <scope>` to its answer, because blocks are never deleted. `session-log.md` goes in the user store when one is mounted, otherwise in the org store.
+
 All files sit flat at the store root. For example, `/mnt/memory/institutional-memory/prod-access.md` in the container appears as `/prod-access.md` in the store.
 
 | File | Content | Parsed |
@@ -67,7 +69,8 @@ A fact is **true on day d** when `effective_from <= d < valid_until` and its sta
 2. **Supersede.** Edit the old block: set `status: superseded`, `valid_until: <new effective_from>` and `superseded_by: <new id>`. Then add the new block with the same subject. Never delete a block.
 3. **Dropped, not replaced.** Sometimes a superseding document is silent on something the old one said. For example, the 2026-05-15 policy does not mention the 24h urgent exception. In that case, supersede the old fact with a fact on the same subject whose claim starts with `UNCLEAR:`, with `confidence: low`.
 4. **Expiry.** An `active` fact with `valid_until <= today` has expired, for example "on leave through July 2026" read on 2026-12-09. Supersede it with the current state.
-5. **Retraction.** A fact found to be wrong gets `status: retracted` and a reason in `note`.
+5. **Same-authority conflict.** Two sources of the same authority disagree, and nothing (no effective date, no explicit "supersedes") says which is newer. Keep both facts active, give each a `note: CONFLICT with <other id>`, and give the more conservative reading in the answer.
+6. **Retraction.** A fact found to be wrong gets `status: retracted` and a reason in `note`.
 
 ## Validator (`memory_facts.validate(facts, today)`)
 
@@ -79,6 +82,7 @@ A fact is **true on day d** when `effective_from <= d < valid_until` and its sta
 | `missing_superseded_by` | error | `status: superseded` with no successor |
 | `inconsistent_status` | error/warning | An active fact names a successor, a superseded fact has no `valid_until`, or the window is empty |
 | `conflicting_active` | error | Two active facts share a subject and scope, and their windows overlap. This is what overwrite-by-append looks like |
+| `flagged_conflict` | warning | Like `conflicting_active`, but both facts carry `note: CONFLICT with <id>`. This is a known same-authority disagreement that the agent kept on purpose (rule 6) |
 | `expired_active` | error | Still active, but `valid_until <= today` |
 | `authority_inversion` | error | A fact was superseded by a lower-authority fact |
 | `supersession_gap` | warning | The predecessor's `valid_until` differs from the successor's `effective_from` |

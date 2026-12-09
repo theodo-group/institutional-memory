@@ -387,9 +387,10 @@ def validate(facts: list[Fact], today: date) -> list[Issue]:
         for i, a in enumerate(group):
             for b in group[i + 1 :]:
                 if _overlaps(a, b):
+                    flagged = all("CONFLICT" in (x.note or "") for x in (a, b))
                     add(
-                        "conflicting_active",
-                        "error",
+                        "flagged_conflict" if flagged else "conflicting_active",
+                        "warning" if flagged else "error",
                         b,
                         f"active facts {a.id!r} and {b.id!r} share subject {subject!r} (scope {scope}) "
                         "with overlapping validity",
