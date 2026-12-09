@@ -1,0 +1,19 @@
+.gitignore
+  s_2c28b0ed61d684::t_0941227d93ab99 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d23dad6865c1d6e17101e09ff7f025bae3a93198",
+  "prompts": {},
+  "sessions": {
+    "s_2c28b0ed61d684": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23ff4660-5f4e-4556-9d6a-af990ead4d05",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
