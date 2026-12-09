@@ -6,6 +6,7 @@ in sync and bump MEMORY_SCHEMA_VERSION on any format change.
 """
 
 from memory_facts import SCHEMA_VERSION
+from memory_db import PROTOCOL_TEXT
 
 MEMORY_SCHEMA_VERSION = SCHEMA_VERSION
 
@@ -175,7 +176,10 @@ ANSWERING = """\
 - Be concise.
 """
 
-MEMORY_QUERY = ""
+MEMORY_QUERY = (
+    "# Memory SQL tool (only if /mnt/session/uploads/tools/memq.py exists)\n\n"
+    + PROTOCOL_TEXT.split("\n", 1)[1].lstrip("\n")
+)
 
 SYSTEM_PROMPT = "\n".join(part for part in [ROLE, MEMORY_SCHEMA, MEMORY_PROTOCOL, MEMORY_QUERY, ANSWERING] if part)
 

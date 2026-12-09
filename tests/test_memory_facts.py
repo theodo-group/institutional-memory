@@ -505,6 +505,7 @@ def test_prompt_example_parses_and_mentions_today():
 
     assert MEMORY_SCHEMA_VERSION == "im-facts/1"
     assert "Today's date: YYYY-MM-DD" in SYSTEM_PROMPT
+    assert "memq.py" in SYSTEM_PROMPT and "--check" in SYSTEM_PROMPT
     facts, errors = parse_file("/prompt", SYSTEM_PROMPT)
     assert errors == [] and len(facts) == 1
     assert validate(facts, TODAY) == []
