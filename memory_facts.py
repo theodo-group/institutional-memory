@@ -484,7 +484,7 @@ def render_fact(f: Fact) -> str:
         *([f"conflict_with: {f.conflict_with}"] if f.conflict_with else []),
         f"scope: {f.scope}",
     ]
-    for key in RELATION_KEYS:
+    for key in RELATION_KEYS + ("origin", "trust"):
         if getattr(f, key):
             lines.append(f"{key}: {getattr(f, key)}")
     if f.note:
