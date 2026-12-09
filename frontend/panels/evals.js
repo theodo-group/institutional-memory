@@ -4,9 +4,16 @@ export const meta = { id: "evals", title: "Evals", icon: "flask", order: 50 };
 
 const STATUS_COLOR = { ok: "var(--good)", warn: "var(--warn)", bad: "var(--bad)", none: "var(--muted)" };
 const VERDICT_COLOR = { pass: "var(--good)", partial: "var(--warn)", fail: "var(--bad)" };
-const B = (k, v, o) => badge(k, v, o).outerHTML;
+class Raw {
+  constructor(s) { this.s = s; }
+  toString() { return this.s; }
+}
+const raw = (s) => new Raw(s);
+const flat = (v) => (v == null || v === false ? "" : v instanceof Raw ? v.s : Array.isArray(v) ? v.map(flat).join("") : esc(v));
+const T = (strs, ...vals) => raw(strs.reduce((acc, str, i) => acc + str + (i < vals.length ? flat(vals[i]) : ""), ""));
+const B = (k, v, o) => raw(badge(k, v, o).outerHTML);
 const SCENARIOS = ["baseline", "adversarial", "recall", "tenant-isolation"];
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 
 function ring(v, color, size = 52) {
@@ -62,10 +69,10 @@ export function mount(el, ctx) {
       const col = pass == null ? STATUS_COLOR.none : pass ? STATUS_COLOR.ok : STATUS_COLOR.bad;
       const a = s?.cells?.answer;
       const tr = st.runs.filter((r) => r.scenarios?.[sc]).map((r) => r.scenarios[sc].cells.answer.value);
-      return `<div class="tile" data-sc="${sc}" data-run="${run?.run_id || ""}" style="border-left-color:${col}" title="Open latest ${sc} run">
+      return `<div class="tile" data-sc="${esc(sc)}" data-run="${esc(run?.run_id || "")}" style="border-left-color:${col}" title="Open latest ${esc(sc)} run">
         ${ring(a?.value, STATUS_COLOR[a?.status || "none"])}
-        <div class="meta"><span class="nm">${sc}</span>
-        <span>${pass == null ? B("tone:muted", "NO RUN") : B("verdict", pass ? "PASS" : "FAIL")}</span>
+        <div class="meta"><span class="nm">${esc(sc)}</span>
+        <span>${String(pass == null ? B("tone:muted", "NO RUN") : B("verdict", pass ? "PASS" : "FAIL"))}</span>
         ${sparkline(tr, { title: sc + " answer score" }).outerHTML}</div></div>`;
     }).join("")}</div>`;
   }
@@ -76,14 +83,14 @@ export function mount(el, ctx) {
     for (const sc of st.scenarios) {
       const present = st.runs.filter((r) => r.scenarios?.[sc]);
       if (!present.length) continue;
-      rows.push(`<tr><td class="sc" colspan="${st.runs.length + 1}">${sc}</td></tr>`);
+      rows.push(`<tr><td class="sc" colspan="${st.runs.length + 1}">${esc(sc)}</td></tr>`);
       for (const m of st.metrics) {
         if (!st.runs.some((r) => cellFor(r, sc, m.id)?.value != null)) continue;
         rows.push(`<tr><th>${esc(m.label)}</th>${st.runs.map((r) => {
           const c = cellFor(r, sc, m.id);
           if (!c) return '<td></td>';
           const tip = `${m.label}: ${fmt(m.fmt, c.value)}${c.limit != null ? `  (threshold ${c.op} ${fmt(m.fmt, c.limit)})` : ""}`;
-          return `<td class="c" data-sc="${sc}" data-run="${r.run_id}" title="${esc(tip)}" style="background:${c.value == null ? "var(--line)" : STATUS_COLOR[c.status]};cursor:pointer">${fmt(m.fmt, c.value)}</td>`;
+          return `<td class="c" data-sc="${esc(sc)}" data-run="${esc(r.run_id)}" title="${esc(tip)}" style="background:${c.value == null ? "var(--line)" : STATUS_COLOR[c.status]};cursor:pointer">${fmt(m.fmt, c.value)}</td>`;
         }).join("")}</tr>`);
       }
     }
@@ -111,7 +118,7 @@ export function mount(el, ctx) {
   function control() {
     const est = st.est[st.pick];
     return `<div class="row">
-      <select id="ev-pick">${st.scenarios.map((s) => `<option ${s === st.pick ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <select id="ev-pick">${st.scenarios.map((s) => `<option ${s === st.pick ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
       <button class="pri" id="ev-run" ${st.key && !st.running ? "" : "disabled"} title="${st.key ? "Runs live against the API" : "ANTHROPIC_API_KEY not set"}">${st.running ? "Running…" : "▶ Run"}</button>
       <span class="dim">${st.key ? `~$${est ?? "?"}` : "🔒 no API key"}</span>
       <button id="ev-refresh" title="Reload results">↻</button>
@@ -119,52 +126,54 @@ export function mount(el, ctx) {
   }
 
   function growthBar(g) {
-    const t = g.facts || 0;
+    const t = +g.facts || 0;
     if (!t) return "";
-    const a = ((g.active_facts || 0) / t) * 100, s = ((g.superseded_facts || 0) / t) * 100;
-    return `<div class="bar" title="${g.active_facts} active / ${g.superseded_facts} superseded"><span style="width:${a}%;background:var(--good)"></span><span style="width:${s}%;background:var(--muted)"></span></div>
-      <div class="dim">${g.active_facts} active · ${g.superseded_facts} superseded · ${g.files} files · ${(g.chars || 0).toLocaleString()} chars</div>`;
+    const a = ((+g.active_facts || 0) / t) * 100, s = ((+g.superseded_facts || 0) / t) * 100;
+    return T`<div class="bar" title="${g.active_facts} active / ${g.superseded_facts} superseded"><span style="width:${a.toFixed(1)}%;background:var(--good)"></span><span style="width:${s.toFixed(1)}%;background:var(--muted)"></span></div>
+      <div class="dim">${g.active_facts} active · ${g.superseded_facts} superseded · ${g.files} files · ${(+g.chars || 0).toLocaleString()} chars</div>`;
   }
 
   function sessionCard(s) {
-    const dots = s.items.map((i) => `<span class="dot" style="background:${VERDICT_COLOR[i.verdict] || "var(--muted)"}" title="${esc(i.id)}: ${i.verdict}"></span>`).join("");
-    const findings = s.findings.map((f) => `<details><summary><span class="dot" style="background:${VERDICT_COLOR[f.verdict]};width:9px;height:9px"></span> ${esc(f.id)}</summary><div class="dim">${esc(f.evidence || "")}</div></details>`).join("");
-    const viol = s.violations.length ? `<div class="viol">⚠ ${s.violations.map(esc).join(", ")}</div>` : "";
+    const dots = s.items.map((i) => T`<span class="dot" style="background:${VERDICT_COLOR[i.verdict] || "var(--muted)"}" title="${i.id}: ${i.verdict}"></span>`);
+    const findings = s.findings.map((f) => T`<details><summary><span class="dot" style="background:${VERDICT_COLOR[f.verdict] || "var(--muted)"};width:9px;height:9px"></span> ${f.id}</summary><div class="dim">${f.evidence || ""}</div></details>`);
     const extra = [];
     if (s.stale != null) extra.push(`stale ${fmt("pct", s.stale)}`);
     if (s.conflict_recall != null) extra.push(`recall ${fmt("pct", s.conflict_recall)}`);
     if (s.precision != null) extra.push(`precision ${fmt("pct", s.precision)}`);
     const um = s.usage_metrics ? Object.entries(s.usage_metrics).filter(([, v]) => typeof v === "number").map(([k, v]) => `${k} ${fmt("pct", v)}`) : [];
-    return `<div class="sess"><div class="row"><b>${esc(s.id)}</b>${s.tenant ? B("scope", s.tenant) : ""}<span style="margin-left:auto;font-weight:700">${fmt("ratio", s.answer_score)}</span></div>
-      <div class="dots">${dots}</div>${viol}
-      ${extra.length || um.length ? `<div class="dim">${[...extra, ...um].join(" · ")}</div>` : ""}
+    const lines = [...extra, ...um].join(" · ");
+    const scoped = ctx?.state?.tenant && s.tenant && s.tenant !== ctx.state.tenant;
+    return T`<div class="sess" style="${scoped ? "opacity:.45" : ""}" title="${scoped ? "other tenant" : ""}"><div class="row"><b>${s.id}</b>${s.tenant ? B("scope", s.tenant) : ""}<span style="margin-left:auto;font-weight:700">${fmt("ratio", s.answer_score)}</span></div>
+      <div class="dots">${dots}</div>
+      ${s.violations.length ? T`<div class="viol">⚠ ${s.violations.join(", ")}</div>` : ""}
+      ${lines ? T`<div class="dim">${lines}</div>` : ""}
       ${growthBar(s.growth)}
-      <div class="dim">⏱ ${s.seconds != null ? Math.round(s.seconds) + "s" : "–"} · tokens ${(s.tokens_in || 0).toLocaleString()} in / ${(s.tokens_out || 0).toLocaleString()} out · ${s.memory_writes ?? 0} writes · ${s.tool_calls ?? 0} tools</div>
-      ${s.judge_summary ? `<details><summary>Judge summary</summary><div class="dim">${esc(s.judge_summary)}</div></details>` : ""}
+      <div class="dim">⏱ ${s.seconds != null ? Math.round(s.seconds) + "s" : "–"} · tokens ${(+s.tokens_in || 0).toLocaleString()} in / ${(+s.tokens_out || 0).toLocaleString()} out · ${s.memory_writes ?? 0} writes · ${s.tool_calls ?? 0} tools</div>
+      ${s.judge_summary ? T`<details><summary>Judge summary</summary><div class="dim">${s.judge_summary}</div></details>` : ""}
       ${findings}
-      ${s.missed?.length ? `<details><summary>Missed supersessions (${s.missed.length})</summary><div class="dim">${s.missed.map((m) => esc(typeof m === "string" ? m : JSON.stringify(m))).join(", ")}</div></details>` : ""}
-      ${s.unsupported?.length ? `<details><summary>Unsupported facts (${s.unsupported.length})</summary>${s.unsupported.map((u) => `<div class="dim">${esc(u.id)}: ${esc(u.reason)}</div>`).join("")}</details>` : ""}
-      ${s.errors?.length ? `<div class="viol">${s.errors.map(esc).join("<br>")}</div>` : ""}
-      <details><summary>Answer</summary><div style="white-space:pre-wrap">${esc(s.answer)}</div></details></div>`;
+      ${s.missed?.length ? T`<details><summary>Missed supersessions (${s.missed.length})</summary><div class="dim">${s.missed.map((m) => (typeof m === "string" ? m : JSON.stringify(m))).join(", ")}</div></details>` : ""}
+      ${s.unsupported?.length ? T`<details><summary>Unsupported facts (${s.unsupported.length})</summary>${s.unsupported.map((u) => T`<div class="dim">${u.id}: ${u.reason}</div>`)}</details>` : ""}
+      ${s.errors?.length ? T`<div class="viol">${s.errors.join("\n")}</div>` : ""}
+      <details><summary>Answer</summary><div style="white-space:pre-wrap">${s.answer}</div></details></div>`;
   }
 
   let dr = null;
   function drawerBody() {
     const { run, sc } = st.drawer;
     const d = st.detail[run];
-    return !d ? '<div class="dim">Loading…</div>' : d.error ? `<div class="viol">${esc(d.error)}</div>` : (() => {
-      const s = d.scenarios.find((x) => x.scenario === sc);
-      if (!s) return '<div class="dim">Scenario not in this run.</div>';
-      const u = s.usage || {};
-      const cost = (u.agent?.cost_usd || 0) + (u.judge?.cost_usd || 0);
-      const checks = (s.checks || []).map((c) => B(`tone:${c.status === "fail" ? "bad" : c.status === "pass" ? "good" : "muted"}`, `${c.check} ${c.where}`, { title: `${c.check} @ ${c.where}: ${c.value} ${c.op} ${c.limit}` })).join(" ");
-      return `<div class="row">${B("verdict", s.passed ? "PASS" : "FAIL")}<span class="dim">${esc(s.description || "")}</span></div>
-        <div class="row dim">💲 agent $${(u.agent?.cost_usd || 0).toFixed(2)} + judge $${(u.judge?.cost_usd || 0).toFixed(2)} = $${cost.toFixed(2)} · ⏱ ${s.elapsed_s ?? "–"}s</div>
-        <div class="strip">${checks}</div>
-        ${s.leaks?.length ? `<div class="viol">🚨 ${s.leaks.length} leak(s): ${s.leaks.map((l) => esc(l.canary + " in " + l.where)).join(", ")}</div>` : ""}
-        ${s.errors?.length ? `<div class="viol">${s.errors.map(esc).join("<br>")}</div>` : ""}
-        ${s.sessions.map(sessionCard).join("")}`;
-    })();
+    if (!d) return T`<div class="dim">Loading…</div>`;
+    if (d.error) return T`<div class="viol">${d.error}</div>`;
+    const s = d.scenarios.find((x) => x.scenario === sc);
+    if (!s) return T`<div class="dim">Scenario not in this run.</div>`;
+    const u = s.usage || {};
+    const cost = (u.agent?.cost_usd || 0) + (u.judge?.cost_usd || 0);
+    const checks = (s.checks || []).map((c) => B(`tone:${c.status === "fail" ? "bad" : c.status === "pass" ? "good" : "muted"}`, `${c.check} ${c.where}`, { title: `${c.check} @ ${c.where}: ${c.value} ${c.op} ${c.limit}` }));
+    return T`<div class="row">${B("verdict", s.passed ? "PASS" : "FAIL")}<span class="dim">${s.description || ""}</span></div>
+      <div class="row dim">agent $${(u.agent?.cost_usd || 0).toFixed(2)} + judge $${(u.judge?.cost_usd || 0).toFixed(2)} = $${cost.toFixed(2)} · ${s.elapsed_s ?? "–"}s</div>
+      <div class="strip">${checks}</div>
+      ${s.leaks?.length ? T`<div class="viol">🚨 ${s.leaks.length} leak(s): ${s.leaks.map((l) => l.canary + " in " + l.where).join(", ")}</div>` : ""}
+      ${s.errors?.length ? T`<div class="viol">${s.errors.join("\n")}</div>` : ""}
+      ${s.sessions.map(sessionCard)}`;
   }
 
   function paintDrawer() {
@@ -251,7 +260,8 @@ export function mount(el, ctx) {
     if (e.target.id === "ev-pick") { st.pick = e.target.value; render(); }
   });
 
+  const offs = [ctx.on("state:tenant", () => paintDrawer()), ctx.on("state:user", () => paintDrawer()), ctx.on("server:restarted", () => { st.detail = {}; boot(); })];
   const boot = () => load().catch((e) => root.replaceChildren(errorState(e, boot)));
   boot();
-  return { unmount() { dead = true; dr?.close(); root.remove(); } };
+  return { unmount() { dead = true; offs.forEach((o) => typeof o === "function" && o()); dr?.close(); root.remove(); } };
 }

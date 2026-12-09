@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
-RESULTS = ROOT / "evals" / "results"
+RESULTS = Path(os.environ["EVALS_RESULTS_DIR"]) if os.environ.get("EVALS_RESULTS_DIR") else ROOT / "evals" / "results"
 SCENARIOS = ROOT / "evals" / "scenarios"
 THRESHOLDS = ROOT / "evals" / "thresholds.json"
 NOISE = 0.05
