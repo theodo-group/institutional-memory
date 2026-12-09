@@ -206,6 +206,16 @@ def guard_view(report: Any, max_loss: float = fx.MAX_LOSS) -> dict[str, Any]:
     }
 
 
+def find_staging_store(c: Any, prefix: str, scope: str) -> str | None:
+    from curator.staging import staging_store_name
+
+    wanted = staging_store_name(prefix, scope)
+    for s in c.beta.memory_stores.list(limit=100):
+        if getattr(s, "name", None) == wanted and not getattr(s, "archived_at", None):
+            return s.id
+    return None
+
+
 def target_for(c: Any, a: dict[str, Any]) -> str:
     from curator.run import resolve_target_store
 
@@ -313,11 +323,13 @@ def get_proposals(req: Any) -> dict[str, Any]:
     a = args(req)
     if is_fixture(a):
         return {"proposals": fx.bundle()["proposals"]}
-    from curator.run import ensure_staging_store
     from curator.staging import MemoryStoreIO, load_proposals
 
     c = client()
-    sio = MemoryStoreIO(c, a.get("staging_store_id") or ensure_staging_store(c, a.get("prefix") or "im", a.get("scope", "org")))
+    sid = a.get("staging_store_id") or find_staging_store(c, a.get("prefix") or "im", a.get("scope", "org"))
+    if not sid or not a.get("run_id"):
+        return {"proposals": []}
+    sio = MemoryStoreIO(c, sid)
     return {"proposals": [proposal_view(p) for p in load_proposals(sio, a["run_id"], scope=a.get("scope", "org"))]}
 
 

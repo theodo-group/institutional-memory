@@ -108,3 +108,13 @@ def test_blank_prefix_falls_back_to_stores_file(monkeypatch):
     monkeypatch.setattr(api, "load_stores", lambda: {"org": "store_org", "tenants": {"acme": "store_acme"}, "users": {}})
     assert api.target_for(None, {"scope": "org"}) == "store_org"
     assert api.target_for(None, {"scope": "tenant:acme"}) == "store_acme"
+
+
+def test_get_proposals_never_creates_a_staging_store(monkeypatch):
+    created = []
+    stores = SimpleNamespace(list=lambda limit=100: [], create=lambda **kw: created.append(kw))
+    c = SimpleNamespace(beta=SimpleNamespace(memory_stores=stores))
+    monkeypatch.setattr(api, "client", lambda: c)
+    monkeypatch.setattr(api, "load_stores", lambda: None)
+    out = api.get_proposals(req({"prefix": "uicur", "run_id": "r1"}))
+    assert out == {"proposals": []} and created == []
