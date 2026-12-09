@@ -109,6 +109,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--budget-cents", type=int, default=200, help="per-session spend cap (0 = none)")
     p.add_argument("--agent-model", default=None, help="override the agent model passed to provision()")
     p.add_argument("--prompt", default=None, help="python path MODULE:ATTR of an alternative system prompt")
+    p.add_argument("--prefix", default="eval", help="name prefix of the throwaway resources provisioned per scenario")
     p.add_argument("--memory-mode", choices=["inline", "deferred"], default="inline",
                    help="inline: memory written before the answer; deferred: answer turn, then a memory turn")
     p.add_argument("--keep-resources", action="store_true", help="do not tear down provisioned resources")
@@ -191,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 backend = live
                 rec_raw = raw_dir
-            prefix = f"eval-{scenario.name}-{run_id}"
+            prefix = f"{args.prefix}-{scenario.name}-{run_id}"
             r = run_scenario(scenario, backend=backend, judge=judge, today=today, prefix=prefix,
                              precision_k=args.precision_sample, raw_dir=rec_raw, log=log)
             if previous is not None and judge is None:
