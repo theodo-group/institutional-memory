@@ -1,0 +1,23 @@
+curator/deep.py
+  s_0aba9155d0c499::t_3bed963f7e8e6e 339-340
+curator/llm.py
+  s_0aba9155d0c499::t_905033cdd0bf17 137-139
+tests/test_curator_phases.py
+  s_0aba9155d0c499::t_1badc29de2e582 278-288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "377e363c1b7cc7f5b443a396f97288a1a5446a3b",
+  "prompts": {},
+  "sessions": {
+    "s_0aba9155d0c499": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-abug-hunter-0efdd6202065027a",
+        "model": "unknown"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
