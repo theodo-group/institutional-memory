@@ -334,3 +334,12 @@ def test_untrusted_add_needs_review_unless_human_accepts():
     assert add.id in report.skipped and "pol.y@2026-06-02" not in target_text(mem)["/prod-access.md"]
     proposals, report = deep.run(client, cfg(accept=[add.id]), MemoryStoreIO(client, "target"), staging)
     assert add.id in report.applied and "pol.y@2026-06-02" in target_text(mem)["/prod-access.md"]
+
+
+def test_proposal_without_meta_fence_still_parses():
+    text = ("op: add\nphase: light\nreplaces: \nrationale: user said so\n"
+            "evidence: {\"session_id\": \"s2\"}\ntarget_path: /prod-access.md\n\n"
+            + fact("pol.z@2026-01-21", "pol.z", "Z.", authority="user", source="user@2026-01-21", eff="2026-01-21"))
+    p = Proposal.from_markdown(text, run_id="r1")
+    assert p.op == "add" and p.target_path == "/prod-access.md" and p.fact.id == "pol.z@2026-01-21"
+    assert p.evidence == {"session_id": "s2"}

@@ -16,6 +16,10 @@ evidence: {"session_id": "<id>", "source": "<doc file or user@YYYY-MM-DD>", "quo
 target_path: </topic.md the new facts belong in, or empty>
 ```
 
+The metadata MUST be inside the ```proposal fence shown above (opening and closing fences included).
+`authority` in fact blocks must be one of: policy, directory, handbook, user, inferred. A fact a user
+stated in a session is `source: user@YYYY-MM-DD`, `authority: user`.
+
 Then, for add / supersede / merge, the NEW fact blocks in im-facts/1 format (```fact fences,
 every provenance key filled: source, authority, effective_from, observed_at). For `summary`,
 put the theme text after a `## Body` heading inside a `~~~markdown` fence instead.

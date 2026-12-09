@@ -148,6 +148,12 @@ class Proposal:
                     meta[k.strip()] = v.strip()
             elif info == "fact":
                 blocks.append(f"```fact\n{inner.rstrip()}\n```")
+        if not any(m.group(1) == _META_FENCE for m in _BLOCK_RE.finditer(text)):
+            head = text.split("```", 1)[0]
+            for line in head.splitlines():
+                km = re.match(r"^([a-z_]+):\s?(.*)$", line.strip())
+                if km:
+                    meta[km.group(1)] = km.group(2).strip()
         body_m = re.search(r"^~~~markdown\n(.*?)^~~~[ \t]*$", text, re.S | re.M)
         known = {f.name for f in fields(cls) if not f.name.startswith("_")}
         kwargs: dict[str, Any] = {}
@@ -340,7 +346,7 @@ def load_proposals(io: StoreIO, run_id: str, **defaults: Any) -> list[Proposal]:
             p = Proposal.from_markdown(text, **{"run_id": run_id, **defaults})
         except (TypeError, ValueError) as exc:
             p = Proposal(op="add", run_id=run_id, status="rejected", reason=f"unreadable proposal file: {exc}",
-                         evidence={"file": path}, **{k: v for k, v in defaults.items() if k in ("phase", "scope", "target_store_id")})
+                         evidence={"file": path}, body=text.replace("```", "` ` `").replace("~~~", "~ ~ ~")[:4000], **{k: v for k, v in defaults.items() if k in ("phase", "scope", "target_store_id")})
         p.run_id = run_id
         p._source_sha = _sha(text)
         stem = path.rsplit("/", 1)[-1][:-3]
