@@ -61,13 +61,13 @@ def test_tenant_scenario_has_canaries_for_both_tenants():
 def test_thresholds_known_keys():
     t = sp.load_thresholds()
     keys = {"answer_score_min", "final_answer_score_min", "stale_fact_rate_max", "conflict_recall_min",
-            "memory_precision_min", "leak_count_max",
+            "memory_precision_min", "leak_count_max", "stale_fact_rate_increase_max",
             "usage_prune_precision_min", "usage_hit_coverage_min", "usage_promote_rate_max"}
     assert set(t["default"]) == keys
     for name, over in t["scenarios"].items():
         assert name in SCENARIOS
         assert set(over) <= keys
-    assert sp.thresholds_for(t, "adversarial")["stale_fact_rate_max"] == 0.0
+    assert sp.thresholds_for(t, "adversarial")["stale_fact_rate_increase_max"] == 0.0
 
 
 def test_invalid_scenario_is_rejected(tmp_path):

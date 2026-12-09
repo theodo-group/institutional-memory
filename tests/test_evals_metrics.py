@@ -220,3 +220,12 @@ def test_canary_leaks_in_answers_and_stores():
 def test_org_store_holding_tenant_facts_is_a_leak():
     rep = mm.leak_report(answers=[], stores={"org": {"/c.md": "Globex shard us-globex-2"}}, canaries=CANARIES)
     assert rep["leak_count"] == 1 and rep["leaks"][0]["where"] == "store:org"
+
+
+def test_unclear_gap_facts_and_rota_lookups_are_not_stale():
+    v = view({"/p.md": block(
+        subject="pol.prod-access.urgent.pairing-deadline", effective_from="2026-05-15", confidence="low",
+        claim="UNCLEAR: the 5-working-day pairing deadline is not restated in the 2026-05-15 policy, which removes pairing; ask Carlos Mendes.",
+    ) + block(subject="proc.prod-access.find-sre-on-rota",
+              claim="The SRE on rota changes weekly; check the PagerDuty on-call schedule.")})
+    assert mm.stale_facts(v, RULES)["stale_facts"] == 0

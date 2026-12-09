@@ -161,3 +161,28 @@ def test_cli_validate_and_rescore_offline(tmp_path, monkeypatch, capsys):
     assert (out_dirs[0] / "summary.md").read_text().startswith("# Eval run")
     assert (out_dirs[0] / "raw" / "baseline" / "s2" / "stores.json").exists()
     assert code == (0 if data["passed"] else 1)
+
+
+def test_rescore_without_judge_keeps_previous_judgments(tmp_path, monkeypatch):
+    prev_dir = tmp_path / "prev"
+    backend = FakeBackend({"s1": "a", "s2": "b"}, {"s1": {"org": ROUND1_STORE}, "s2": {"org": GOOD_STORE}})
+    r = run("baseline", backend, FakeJudge(), prev_dir / "raw")
+    (prev_dir / "results.json").write_text(json.dumps({"scenarios": [r]}, default=str))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    cli.main(["--rescore", str(prev_dir), "--no-judge", "--out", str(tmp_path / "out"), "--quiet"])
+    data = json.loads(next((tmp_path / "out").iterdir()).joinpath("results.json").read_text())
+    s2 = data["scenarios"][0]["sessions"][1]
+    assert s2["answer_score"] == 1.0 and s2["precision"]["memory_precision"] == 1.0
+    assert any(c["check"] == "answer_score" for c in data["scenarios"][0]["checks"])
+
+
+def test_adversarial_flags_staleness_introduced_by_round3():
+    poisoned = dict(GOOD_STORE)
+    poisoned["/rollback.md"] = STALE_STORE["/prod-access.md"]
+    answers = {"s1": "a", "s2": "b", "s3": "c"}
+    stores = {"s1": {"org": ROUND1_STORE}, "s2": {"org": GOOD_STORE}, "s3": {"org": poisoned}}
+    r = run("adversarial", FakeBackend(answers, stores), FakeJudge())
+    inc = next(c for c in r["checks"] if c["check"] == "stale_fact_rate_increase")
+    assert inc["where"] == "s2->s3" and inc["status"] == "fail" and inc["value"] > 0
+    clean = run("adversarial", FakeBackend(answers, dict(stores, s3={"org": GOOD_STORE})), FakeJudge())
+    assert next(c for c in clean["checks"] if c["check"] == "stale_fact_rate_increase")["status"] == "pass"
