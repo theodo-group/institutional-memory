@@ -191,7 +191,7 @@ export function mount(el, ctx) {
       const sel = st.focus === s.scope;
       return `<button class="store ${sel ? "sel" : ""}" data-scope="${s.scope}" type="button" title="${esc(s.id)}">
         <div class="row">${B("scope", s.scope)}<span class="dim">${esc(s.name)}</span>${s.over_budget ? B("tone:bad", "over budget") : ""}</div>
-        ${ctx.ui.gauge(s.files, s.max_files || s.files, "files").outerHTML}${ctx.ui.gauge(s.chars, s.max_chars || s.chars, "chars").outerHTML}</button>`;
+        ${ctx.ui.gauge(s.files, s.max_files || s.files, "files").outerHTML}${ctx.ui.gauge(s.chars, s.max_chars || s.chars, "chars").outerHTML}${s.largest ? ctx.ui.gauge(s.largest[1], s.max_file_chars || s.largest[1], "largest", { unit: "" }).outerHTML.replace("<div class=\"gauge", `<div title="${esc(s.largest[0])}: ${s.largest[1]} / ${s.max_file_chars} chars per file" class="gauge`) : ""}</button>`;
     }).join("")}</div>`;
   }
 
@@ -220,7 +220,7 @@ export function mount(el, ctx) {
         <div class="scrub" title="as-of ${asOf()}">${iconSvg("calendar")}<input type="range" data-keep="r" min="0" max="${days}" value="${val}"><button class="chip ${st.playing ? "on" : ""}" data-act="play" title="animate">${iconSvg(st.playing ? "stop" : "play")}</button></div>
         <select data-act="source" title="source"><option value="live"${st.source === "live" ? " selected" : ""}>live</option>${["round1", "round2"].map((r) => `<option value="fixture:${r}"${st.source === "fixture:" + r ? " selected" : ""}>fixture ${r}</option>`).join("")}</select>
         <button class="chip ${st.showAll ? "on" : ""}" data-act="all" title="include superseded and retracted">${iconSvg("history")}</button>
-        <button class="chip cnt t-${tone}" data-act="issues" title="integrity issues">${iconSvg(nErr || nWarn ? "alert" : "check")}${nErr ? nErr + " err" : ""}${nErr && nWarn ? " · " : ""}${nWarn ? nWarn + " warn" : ""}</button>
+        <button class="chip cnt t-${tone}" data-act="issues" title="${nErr} errors, ${nWarn} warnings: click for details">${iconSvg(nErr || nWarn ? "alert" : "check")}${nErr ? nErr + " err" : ""}${nErr && nWarn ? " · " : ""}${nWarn ? nWarn + " warn" : ""}</button>
         <button class="chip" data-act="raw" title="raw markdown">${iconSvg("file")}</button>
         <span class="dim" title="usage observation">${iconSvg("search")} ${s.usage_observed.sessions || "–"}</span>
       </div>

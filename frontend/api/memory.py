@@ -147,7 +147,7 @@ def build_snapshot(sources: list[dict], scope: str, as_of: date, now: datetime |
             "scope": s["scope"], "name": s["name"], "id": s["id"], "sha": s["sha"],
             "files": st["files"], "chars": st["chars"], "largest": st["largest"],
             "over_budget": st.get("over_budget", False),
-            "max_files": b.get("max_files"), "max_chars": b.get("max_chars"),
+            "max_files": b.get("max_files"), "max_chars": b.get("max_chars"), "max_file_chars": b.get("max_file_chars"),
         })
     chosen = [s for s in sources if scope in ("all", s["scope"])] or sources[:1]
     files = {}
