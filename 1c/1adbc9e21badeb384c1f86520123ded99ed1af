@@ -1,0 +1,21 @@
+scripts/memq_main.py
+  s_2a913f5c2b0305::t_f2591b0f91057c 26
+tools/memq.py
+  s_2a913f5c2b0305::t_89bce4fefd9da7 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c1adbc9e21badeb384c1f86520123ded99ed1af",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
