@@ -1,0 +1,27 @@
+tests/test_evals_metrics.py
+  s_2a913f5c2b0305::t_e7b65bcff26338 1-140,142-159,161-222
+  s_2a913f5c2b0305::t_335be60d3219ac 141
+  s_2a913f5c2b0305::t_c27887e068df6b 160
+tests/test_evals_scenarios.py
+  s_2a913f5c2b0305::t_335be60d3219ac 1-79
+tests/test_evals_harness.py
+  s_2a913f5c2b0305::t_56711845f22bd5 1-163
+tests/test_evals_judge.py
+  s_2a913f5c2b0305::t_335be60d3219ac 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6765106cece05736dd1757d9c538dbe46702a684",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
