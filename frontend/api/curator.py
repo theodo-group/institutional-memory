@@ -219,6 +219,7 @@ def live_run(a: dict[str, Any]) -> Iterator[dict[str, Any]]:
         run_id=a.get("run_id") or new_run_id(), today=date.fromisoformat(a["today"]) if a.get("today") else date.today(),
         session_ids=list(a.get("sessions") or []), dry_run=truthy(a.get("dry_run"), True),
         approve=a.get("approve", "auto"), accept=list(a.get("accept") or []), use_llm=truthy(a.get("use_llm"), True), verbose=False,
+        **({"max_cost_cents": int(a["max_cost_cents"])} if a.get("max_cost_cents") else {}),
     )
     tio = MemoryStoreIO(c, cfg.target_store_id)
     yield evt("start", run_id=cfg.run_id, dry_run=cfg.dry_run, approve=cfg.approve, source="live",

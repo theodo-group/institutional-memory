@@ -1,17 +1,17 @@
 export const meta = { id: "curator", title: "Curator", icon: "shield", order: 40 };
 
 const OPS = {
-  add: { g: "+", c: "#2f9e62", t: "add" },
-  supersede: { g: "⇧", c: "#3b82f6", t: "supersede" },
-  retract: { g: "⊘", c: "#d9534f", t: "retract" },
-  merge: { g: "⋈", c: "#8b5cf6", t: "merge" },
-  summary: { g: "≡", c: "#0ea5a5", t: "summary" },
-  promote: { g: "★", c: "#e0a100", t: "promote" },
-  prune: { g: "✂", c: "#9a6b3a", t: "prune" },
+  add: { g: "+", c: "var(--good)", t: "add" },
+  supersede: { g: "⇧", c: "var(--info)", t: "supersede" },
+  retract: { g: "⊘", c: "var(--bad)", t: "retract" },
+  merge: { g: "⋈", c: "var(--violet)", t: "merge" },
+  summary: { g: "≡", c: "var(--teal)", t: "summary" },
+  promote: { g: "★", c: "var(--warn)", t: "promote" },
+  prune: { g: "✂", c: "var(--accent)", t: "prune" },
 };
 const COLS = ["staged", "accepted", "rejected", "applied"];
-const STATE_C = { idle: "#9aa3ae", running: "#3b82f6", done: "#2f9e62", blocked: "#d9534f" };
-const TRUST_C = { high: "#2f9e62", medium: "#e0a100", low: "#d9534f" };
+const STATE_C = { idle: "var(--muted)", running: "var(--info)", done: "var(--good)", blocked: "var(--bad)" };
+const TRUST_C = { high: "var(--good)", medium: "var(--warn)", low: "var(--bad)" };
 
 const CSS = `
 .cur{--c-bg:var(--panel,#fff);--c-fg:var(--ink,#1f2430);--c-mut:var(--muted,#6b7480);--c-line:var(--line,#e3e6ea);--c-card:var(--bg,#f7f8fa);font:14px/1.4 system-ui,sans-serif;color:var(--c-fg);padding:16px;max-width:1280px;margin:0 auto;position:relative}
@@ -21,8 +21,8 @@ const CSS = `
 .cur .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .cur .bar .sp{flex:1}
 .cur button{font:inherit;border:1px solid var(--c-line);background:var(--c-card);color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer}
-.cur button.pri{background:#3b82f6;border-color:#3b82f6;color:#fff}
-.cur button.dng{background:#d9534f;border-color:#d9534f;color:#fff}
+.cur button.pri{background:var(--info);border-color:var(--info);color:#fff}
+.cur button.dng{background:var(--bad);border-color:var(--bad);color:#fff}
 .cur button:disabled{opacity:.5;cursor:default}
 .cur button.sm{padding:2px 8px;font-size:12px}
 .cur input,.cur select{font:inherit;border:1px solid var(--c-line);background:var(--c-bg);color:inherit;border-radius:6px;padding:4px 8px}
@@ -31,11 +31,11 @@ const CSS = `
 .cur .node{flex:1;min-width:180px;border:2px solid var(--c-line);border-radius:12px;padding:12px;background:var(--c-card);display:flex;gap:10px;align-items:center;transition:border-color .2s,box-shadow .2s}
 .cur .node .ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
 .cur .node b{display:block;font-size:15px}
-.cur .node.running{box-shadow:0 0 0 4px rgba(59,130,246,.2);animation:curpulse 1.2s infinite}
-@keyframes curpulse{50%{box-shadow:0 0 0 8px rgba(59,130,246,.05)}}
+.cur .node.running{box-shadow:0 0 0 4px color-mix(in srgb,var(--info) 25%,transparent);animation:curpulse 1.2s infinite}
+@keyframes curpulse{50%{box-shadow:0 0 0 8px transparent}}
 .cur .arrow{align-self:center;color:var(--c-mut);padding:0 6px;font-size:20px}
 .cur .chip{display:inline-flex;align-items:center;gap:3px;font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--c-line);background:var(--c-bg);white-space:nowrap}
-.cur .chip.warn{border-color:#d9534f;color:#d9534f}
+.cur .chip.warn{border-color:var(--bad);color:var(--bad)}
 .cur .chip.fill{color:#fff;border-color:transparent}
 .cur .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media (max-width:900px){.cur .board{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -50,12 +50,12 @@ const CSS = `
 .cur .card .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .cur .card .acts{display:flex;gap:6px;margin-top:6px}
 .cur .meter{height:6px;border-radius:3px;background:var(--c-line);overflow:hidden;margin-top:6px}
-.cur .meter>i{display:block;height:100%;background:#3b82f6}
+.cur .meter>i{display:block;height:100%;background:var(--info)}
 .cur .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .cur .panel{background:var(--c-card);border:1px solid var(--c-line);border-radius:10px;padding:12px}
 .cur .gauge{position:relative;height:16px;border-radius:8px;background:var(--c-line);overflow:visible;margin:10px 0 4px}
 .cur .gauge>i{position:absolute;left:0;top:0;bottom:0;border-radius:8px}
-.cur .gauge>u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#d9534f}
+.cur .gauge>u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--bad)}
 .cur .viol{margin:8px 0 0;padding:0;list-style:none;font-size:13px}
 .cur .viol li{padding:4px 0;border-top:1px solid var(--c-line);display:flex;gap:6px}
 .cur .snap{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--c-line)}
@@ -71,7 +71,7 @@ const CSS = `
 .cur .drawer dl{display:grid;grid-template-columns:90px 1fr;gap:6px 10px;margin:12px 0}
 .cur .drawer dt{color:var(--c-mut)}
 .cur .drawer dd{margin:0;word-break:break-word}
-.cur .banner{padding:6px 10px;border-radius:8px;background:rgba(224,161,0,.15);border:1px solid #e0a100;font-size:12px}
+.cur .banner{padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--warn) 15%,transparent);border:1px solid var(--warn);font-size:12px}
 .cur .empty{color:var(--c-mut);font-size:12px;padding:6px}
 `;
 
@@ -85,7 +85,7 @@ const ICON = {
   clock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
 };
 
-export function ring(value, max, label, color = "#3b82f6", size = 84) {
+export function ring(value, max, label, color = "var(--info)", size = 84) {
   const r = size / 2 - 7, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, max ? value / max : 0));
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}">
 <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".15" stroke-width="7"/>
@@ -186,10 +186,10 @@ export function mount(el, ctx) {
   function guardHtml() {
     const g = S.guard;
     if (!g) return `<div class="empty">no verdict yet</div>`;
-    const pct = (g.loss || 0) * 100, lim = g.max_loss * 100, col = g.ok ? "#2f9e62" : pct > lim ? "#d9534f" : "#e0a100";
+    const pct = (g.loss || 0) * 100, lim = g.max_loss * 100, col = g.ok ? "var(--good)" : pct > lim ? "var(--bad)" : "var(--warn)";
     const v = (g.violations || []).map((x) => `<li>${ICON.warn}<span>${esc(x)}</span></li>`).join("");
-    return `<div class="bar">${chip(g.ok ? `${ICON.check} pass` : `${ICON.warn} blocked`, "fill", `background:${g.ok ? "#2f9e62" : "#d9534f"}`)}
-${g.fallback_used ? chip("append-only fallback used", "", "border-color:#e0a100") : ""}
+    return `<div class="bar">${chip(g.ok ? `${ICON.check} pass` : `${ICON.warn} blocked`, "fill", `background:${g.ok ? "var(--good)" : "var(--bad)"}`)}
+${g.fallback_used ? chip("append-only fallback used", "", "border-color:var(--warn)") : ""}
 <span class="sp"></span><span class="hint">facts ${g.facts_before ?? "?"} → ${g.facts_after ?? "?"} · errors ${g.errors_before ?? "?"} → ${g.errors_after ?? "?"}</span></div>
 <div class="gauge" title="fact loss vs limit"><i style="width:${Math.min(100, pct)}%;background:${col}"></i><u style="left:${lim}%"></u></div>
 <div class="hint">loss ${pct.toFixed(1)}% of ${lim.toFixed(0)}% limit (${g.lost}/${g.total})</div>
@@ -207,10 +207,10 @@ ${g.fallback_used ? chip("append-only fallback used", "", "border-color:#e0a100"
     if (!u) return `<div class="empty">no usage data</div>`;
     const o = u.observation;
     const head = u.ready ? "" : `<div class="bar" style="gap:16px">
-<div style="text-align:center">${ring(Math.min(o.sessions, o.min_sessions), o.min_sessions, `${o.sessions}/${o.min_sessions}`, "#3b82f6")}<div class="hint">sessions</div></div>
-<div style="text-align:center">${ring(Math.min(o.days, o.min_days), o.min_days, `${Math.floor(o.days)}/${o.min_days}`, "#8b5cf6")}<div class="hint">days</div></div>
+<div style="text-align:center">${ring(Math.min(o.sessions, o.min_sessions), o.min_sessions, `${o.sessions}/${o.min_sessions}`, "var(--info)")}<div class="hint">sessions</div></div>
+<div style="text-align:center">${ring(Math.min(o.days, o.min_days), o.min_days, `${Math.floor(o.days)}/${o.min_days}`, "var(--violet)")}<div class="hint">days</div></div>
 <span class="hint" style="flex:1">insufficient data — promote/prune stays off</span></div>`;
-    const top = hbars((u.top || []).map((r) => ({ label: r.subject, v: r.score, text: `${r.hits} hits`, title: r.fact_id })), "#3b82f6");
+    const top = hbars((u.top || []).map((r) => ({ label: r.subject, v: r.score, text: `${r.hits} hits`, title: r.fact_id })), "var(--info)");
     const cands = (u.candidates || []).map((c) => `<div class="hbar"><span class="chip fill" style="background:${OPS[c.op].c}">${OPS[c.op].g} ${c.op}</span><span class="lab" style="flex:1;width:auto">${esc(c.subject)}</span><span class="hint">${c.score ?? ""}</span></div>`).join("");
     return `${head}<h3 style="margin-top:12px">top facts</h3>${top || '<div class="empty">no hits yet</div>'}<h3 style="margin-top:12px">candidates</h3>${cands || '<div class="empty">none</div>'}`;
   }
@@ -232,7 +232,7 @@ ${g.fallback_used ? chip("append-only fallback used", "", "border-color:#e0a100"
     if (!alive) return;
     const by = groupByStatus(S.proposals);
     root.innerHTML = `
-<div class="bar"><b style="font-size:18px">Curator</b><span class="hint">light → rem → deep, only deep writes</span>${S.source === "fixture" ? chip("demo", "fill", "background:#8b5cf6") : ""}<span class="sp"></span>
+<div class="bar"><b style="font-size:18px">Curator</b><span class="hint">light → rem → deep, only deep writes</span>${S.source === "fixture" ? chip("demo", "fill", "background:var(--violet)") : ""}<span class="sp"></span>
 <select data-f="source" title="data source"><option value="fixture"${S.source === "fixture" ? " selected" : ""}>demo (fixture)</option><option value="live"${S.source === "live" ? " selected" : ""}>live</option></select>
 <select data-f="approve" title="approval mode"><option value="auto"${S.approve === "auto" ? " selected" : ""}>auto</option><option value="manual"${S.approve === "manual" ? " selected" : ""}>manual</option></select>
 <label class="hint"><input type="checkbox" data-f="dry"${S.dry ? " checked" : ""}> dry-run</label>
@@ -281,8 +281,8 @@ ${drawerHtml()}`;
     const s = S.snapshots[i];
     try {
       const { plan } = await jpost("/api/curator/restore", { store_id: s.store_id, snapshot: s.path, dry_run: true });
-      const rows = [["create", plan.create, "#2f9e62"], ["update", plan.update, "#3b82f6"], ["delete", plan.delete, "#d9534f"]];
-      const bars = hbars(rows.map(([k, v, c]) => ({ label: k, v: v.length, color: c, text: v.length })), "#3b82f6");
+      const rows = [["create", plan.create, "var(--good)"], ["update", plan.update, "var(--info)"], ["delete", plan.delete, "var(--bad)"]];
+      const bars = hbars(rows.map(([k, v, c]) => ({ label: k, v: v.length, color: c, text: v.length })), "var(--info)");
       const lists = rows.map(([k, v]) => (v.length ? `<h3 style="margin-top:10px">${k}</h3>${v.map((x) => `<div class="hint">${esc(x)}</div>`).join("")}` : "")).join("");
       open(`Restore ${esc(s.store || s.store_id)}`, `<div class="hint">dry-run: nothing written yet</div>${bars}${lists}<div class="bar" style="margin-top:14px"><button class="dng" data-confirm-restore="${i}">Restore now</button><button data-close>cancel</button></div>`);
     } catch (e) {
@@ -338,7 +338,7 @@ ${drawerHtml()}`;
     Object.assign(S, { running: true, error: null, proposals: keep, guard: null, counts: {}, phases: { light: "idle", rem: "idle", deep: "idle" } });
     render();
     try {
-      await stream("/api/curator/run", { ...base(), dry_run: S.dry, approve: S.approve, use_llm: true, deep_only: deepOnly, run_id: deepOnly ? S.runId : undefined, accept: [...S.accepted], sessions: S.sessions.split(/[,\s]+/).filter(Boolean) }, onEvent);
+      await stream("/api/curator/run", { ...base(), dry_run: S.dry, approve: S.approve, use_llm: true, today: ctx?.state?.today || undefined, max_cost_cents: ctx?.state?.max_cost_cents, deep_only: deepOnly, run_id: deepOnly ? S.runId : undefined, accept: [...S.accepted], sessions: S.sessions.split(/[,\s]+/).filter(Boolean) }, onEvent);
       S.snapshots = (await jget("/api/curator/snapshots")).snapshots;
     } catch (e) {
       S.error = e.message;
