@@ -1,0 +1,28 @@
+frontend/api/chat.py
+  s_2a913f5c2b0305::t_2b4b97235305e8 190,231,285,293
+tests/test_session_runner_deferred.py
+  s_2a913f5c2b0305::t_8fa6ba1ce9aabd 120-121,208-235
+frontend/panels/chat.js
+  s_2a913f5c2b0305::t_2b4b97235305e8 31,34-36,245-246,253-254,266,285-289,291-292,296-297,314
+session_runner.py
+  s_2a913f5c2b0305::t_8fa6ba1ce9aabd 334,644,646-648,730-735,745-750,792,800-819
+  s_2a913f5c2b0305::t_e30d65e6e02c17 820-821
+frontend/panels/chat.css
+  s_2a913f5c2b0305::t_35386991f3425e 31-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "811806f90f0196350f2450c3ee330e1d4684033b",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
