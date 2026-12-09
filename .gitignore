@@ -4,4 +4,4 @@
 outputs/
 .venv/
 .env
-.claude/
+.claude/worktrees/
