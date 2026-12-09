@@ -1,0 +1,19 @@
+.claude/settings.json
+  s_2903fff6dcd911::t_6adbc332dff979 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ea1bbbdc76d1cad848d7812746bacc4ba58b8c5b",
+  "prompts": {},
+  "sessions": {
+    "s_2903fff6dcd911": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d761b8ff-663f-4c50-b3c0-69820a08ec6b",
+        "model": "unknown"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
