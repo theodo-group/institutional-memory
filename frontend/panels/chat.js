@@ -58,7 +58,7 @@ function toolKind(ev) {
 export function mount(el, ctx) {
   const root = h("div", { class: "chat" });
   el.replaceChildren(root);
-  const S = { prefetch: false, memoryMode: "deferred", following: new Set(), info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
+  const S = { prefetch: true, memoryMode: "deferred", following: new Set(), info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
   let disposed = false;
 
   const left = h("div", { class: "col" });

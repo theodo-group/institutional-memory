@@ -313,7 +313,7 @@ def post_chat(req: Any) -> Iterator[dict[str, Any]]:
                 today=today if today else date.today(), tenant_id=tenant, user_id=user,
                 budget=sr.budget_param(cents), mount_memq=bool(body.get("memq", True)),
                 verbose=False, on_event=on_event, stream_deltas=True,
-                prefetch_memory=bool(body.get("prefetch", False)), memory_mode=mode,
+                prefetch_memory=bool(body.get("prefetch", True)), memory_mode=mode,
             )
         except Exception as exc:
             msg = f"{type(exc).__name__}: {exc}"
