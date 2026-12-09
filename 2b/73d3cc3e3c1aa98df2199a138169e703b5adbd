@@ -1,0 +1,25 @@
+evals/thresholds.json
+  s_2a913f5c2b0305::t_61272d507ebc85 11-12,16
+evals/run.py
+  s_2a913f5c2b0305::t_6fff4ac25bdf2f 8,28,181-182
+evals/harness.py
+  s_2a913f5c2b0305::t_6fff4ac25bdf2f 225-238
+evals/report.py
+  s_2a913f5c2b0305::t_61272d507ebc85 43-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2b73d3cc3e3c1aa98df2199a138169e703b5adbd",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
