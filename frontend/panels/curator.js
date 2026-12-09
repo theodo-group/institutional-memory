@@ -39,7 +39,7 @@ const CSS = `
 .cur .chip.fill{color:#fff;border-color:transparent}
 .cur .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media (max-width:900px){.cur .board{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:520px){.cur .board{grid-template-columns:1fr}}
+@media (max-width:520px){.cur .board{grid-template-columns:1fr}.cur .pipe{flex-direction:column}.cur .arrow{transform:rotate(90deg);padding:2px 0;line-height:1}}
 .cur .col{background:var(--c-card);border:1px solid var(--c-line);border-radius:10px;padding:8px;min-height:80px}
 .cur .col>h4{margin:2px 4px 8px;font-size:12px;color:var(--c-mut);display:flex;justify-content:space-between}
 .cur .card{background:var(--c-bg);border:1px solid var(--c-line);border-left:4px solid var(--oc,#999);border-radius:8px;padding:8px;margin-bottom:8px;cursor:pointer}
