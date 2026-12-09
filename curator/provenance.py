@@ -40,29 +40,24 @@ def infer_origin(source: str | None, kind: str | None = None) -> str:
     return "session"
 
 
-def infer_trust(origin: str, authority: str | None) -> str:
-    if origin != "doc":
-        return "low"
-    rank = AUTHORITY_RANK.get(authority or "", -1)
-    if rank >= AUTHORITY_RANK["directory"]:
-        return "high"
-    if rank >= AUTHORITY_RANK["handbook"]:
-        return "medium"
-    return "low"
+def infer_trust(origin: str, authority: str | None, verified: bool = False) -> str:
+    if origin != "doc" or AUTHORITY_RANK.get(authority or "", -1) < AUTHORITY_RANK["handbook"]:
+        return "untrusted"
+    return "verified" if verified else "unverified"
 
 
 def _fact(proposal: Any) -> Fact:
     return proposal.fact if hasattr(proposal, "fact") else proposal
 
 
-def tag(proposal: Any, evidence: Evidence | None = None) -> Any:
+def tag(proposal: Any, evidence: Evidence | None = None, verified: bool = False) -> Any:
     fact = _fact(proposal)
     ev = evidence or Evidence()
     source = ev.source or fact.source
     origin = fact.origin or infer_origin(source, ev.kind)
     authority = ev.authority or fact.authority
     fact.origin = origin
-    fact.trust = fact.trust or infer_trust(origin, authority)
+    fact.trust = fact.trust or infer_trust(origin, authority, verified)
     if hasattr(proposal, "origin"):
         proposal.origin = fact.origin
     if hasattr(proposal, "trust"):
@@ -84,7 +79,7 @@ def _existing_for(fact: Fact, existing: Iterable[Fact], today: date | None) -> l
 
 
 def is_untrusted(fact: Fact) -> bool:
-    return fact.origin in (None, "user", "session", "system") or fact.trust in (None, "low")
+    return fact.origin in (None, "user", "session", "system") or fact.trust in (None, "untrusted")
 
 
 def filter_promotable(
@@ -116,8 +111,8 @@ def adjudicate(proposal: Any, existing: Iterable[Fact], today: date | None = Non
         tag(proposal)
     if fact.origin != "doc":
         return Decision(False, f"origin {fact.origin} is never promoted over existing memory")
-    if fact.trust == "low":
-        return Decision(False, "low-trust source")
+    if fact.trust == "untrusted":
+        return Decision(False, "untrusted source")
     for old in _existing_for(fact, existing, today):
         if fact.authority_rank < old.authority_rank:
             return Decision(

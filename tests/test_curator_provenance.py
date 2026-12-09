@@ -71,7 +71,7 @@ def test_infer_origin():
 def test_round2_policy_staged_flagged_accepted():
     p = mk("Access needs the Foundations course.", "/mnt/session/uploads/docs/policy.md", "policy", "2026-05-15")
     tag(p, Evidence(source="/mnt/session/uploads/docs/policy.md"))
-    assert p.trust == "high"
+    assert p.trust == "unverified"
     promotable, staged = filter_promotable([p], existing(), TODAY)
     assert staged == [p] and not promotable
     assert "contradicts:pol.prod-access.readonly.trigger@2026-01-01" in p.flags
