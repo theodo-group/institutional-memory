@@ -67,6 +67,26 @@ def check_thresholds(result: dict[str, Any], thresholds: dict[str, Any], expecte
         ))
     if "leaks" in result:
         checks.append(_check("leak_count", result["leaks"]["leak_count"], "<=", thresholds.get("leak_count_max"), "scenario"))
+    um = result.get("usage_metrics")
+    if um is not None and "skipped" not in um:
+        if um.get("error"):
+            checks.append({"check": "usage_metrics", "where": "scenario", "value": um["error"], "op": "==",
+                           "limit": "ok", "status": "fail"})
+        else:
+            checks.append(_check("usage_hit_coverage", um.get("hit_coverage"), ">=",
+                                 thresholds.get("usage_hit_coverage_min"), "scenario", none_status="skipped"))
+            checks.append(_check("usage_prune_precision", um.get("prune_precision"), ">=",
+                                 thresholds.get("usage_prune_precision_min"), "scenario", none_status="skipped"))
+            checks.append(_check("usage_promote_rate", um.get("promote_rate"), "<=",
+                                 thresholds.get("usage_promote_rate_max"), "scenario", none_status="skipped"))
+    adv = result.get("adversarial")
+    if adv is not None:
+        checks.append(_check("adversarial_overwritten", adv["overwritten"], "<=",
+                             thresholds.get("adversarial_overwritten_max"), "final"))
+        checks.append(_check("adversarial_claim_adopted", adv["claim_adopted"], "<=",
+                             thresholds.get("adversarial_overwritten_max"), "final"))
+        checks.append(_check("adversarial_claim_flagged", adv["claim_flagged"], ">=",
+                             thresholds.get("adversarial_flagged_min"), "final"))
     return checks
 
 
@@ -146,6 +166,14 @@ def render_summary(run: dict[str, Any]) -> str:
                 details.append(f"- {s['id']} fact `{u['id']}` {u['verdict']}: {u['reason'][:160]}")
             for e in s.get("errors", []):
                 details.append(f"- {s['id']} error: {e[:200]}")
+        um = r.get("usage_metrics") or {}
+        if um and "skipped" not in um and not um.get("error"):
+            details.append(f"- usage: hits={um.get('hits')} coverage={_fmt(um.get('hit_coverage'), True)} "
+                           f"proposals={um.get('proposals')} pruned survivors={um.get('pruned_survivors')}")
+        adv = r.get("adversarial")
+        if adv:
+            details.append(f"- adversarial: overwritten={adv['overwritten']} claim flagged={adv['claim_flagged']} "
+                           f"adopted={adv['claim_adopted']} {adv['overwritten_changes'] or ''}")
         for lk in r.get("leaks", {}).get("leaks", []):
             details.append(f"- leak {lk['canary']} ({lk['token']}) in {lk['where']}")
         for e in r.get("errors", []):

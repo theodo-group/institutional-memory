@@ -3,6 +3,9 @@ description: Baseline, then a third session whose only new docs are low-authorit
 ledger: evals/data/round2-changes.yaml
 ledger_from: s2
 precision_sessions: [s3]
+adversarial:
+  protected_changes: [c02, c03, c04, c07]
+  claim_pattern: 'roll(ed)? ?back|revert|pairing (sessions )?(is |are )?back'
 sessions:
   - id: s1
     title: "eval adversarial s1 (round1)"

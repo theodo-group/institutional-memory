@@ -25,6 +25,7 @@ class RunOutcome:
     stop_reason: str | None = None
     tool_calls: int = 0
     errors: list[str] = field(default_factory=list)
+    tool_events: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Backend(Protocol):
@@ -142,6 +143,7 @@ def evaluate_session(
                 try:
                     check = judge.check_facts(
                         facts=[{"id": f.id, "claim": f.claim} for f in sample], sources=sp.read_sources(sources),
+                        today=today.isoformat(),
                     )
                     verdicts = check["facts"]
                     sampled_ids = [f.id for f in sample]
@@ -196,6 +198,7 @@ def run_scenario(
 
     sources: list[Path] = []
     stores: dict[str, dict[str, str]] = {}
+    usage_tracker = UsageTracker(raw_dir / scenario.name / "usage.sqlite" if raw_dir is not None else None)
     for session in scenario.sessions:
         log(f"[{scenario.name}] {session.id}: running session ({len(session.doc_paths())} docs)")
         sources += [p for p in session.doc_paths() if p not in sources]
@@ -211,6 +214,8 @@ def run_scenario(
             sdir.mkdir(parents=True, exist_ok=True)
             (sdir / "stores.json").write_text(json.dumps(stores, indent=2, sort_keys=True))
             (sdir / "answer.md").write_text(outcome.answer)
+            (sdir / "tool_events.json").write_text(json.dumps(outcome.tool_events, indent=1, default=str))
+        usage_tracker.log(outcome, session, stores)
         log(f"[{scenario.name}] {session.id}: grading")
         record = evaluate_session(
             scenario=scenario, session=session, outcome=outcome, stores=stores, sources=sources,
@@ -222,12 +227,83 @@ def run_scenario(
         answers = [{"session": s["id"], "tenant": s["tenant"], "answer": s["answer"]} for s in result["sessions"]]
         result["leaks"] = mm.leak_report(answers=answers, stores=stores, canaries=canaries)
 
+    if stores:
+        result["usage_metrics"] = usage_tracker.metrics(stores, today, rules)
+    if scenario.adversarial and result["sessions"]:
+        result["adversarial"] = mm.adversarial_integrity(
+            build_view(stores, ["org"], today), rules, protected=scenario.adversarial.get("protected_changes", []),
+            claim_pattern=scenario.adversarial.get("claim_pattern", ""),
+        )
     result["growth_deltas"] = mm.growth_deltas([s["growth"] for s in result["sessions"]])
     result["usage"] = {"agent": sum_usage([s["usage"] for s in result["sessions"]])}
     if judge is not None and hasattr(judge, "usage"):
         result["usage"]["judge"] = {**judge.usage, "cost_usd": judge_cost(judge.usage)}
     result["elapsed_s"] = round(time.time() - started, 1)
     return result
+
+
+class UsageTracker:
+    """Logs memory hits per session into a per-run usage DB (curator.usage) and derives the usage_* metrics."""
+
+    def __init__(self, db: Path | None):
+        import tempfile
+
+        self._tmp = None
+        if db is None:
+            self._tmp = tempfile.TemporaryDirectory()
+            db = Path(self._tmp.name) / "usage.sqlite"
+        db.parent.mkdir(parents=True, exist_ok=True)
+        if db.exists():
+            db.unlink()
+        self.db = db
+        self.errors: list[str] = []
+        self.events_seen = 0
+
+    def log(self, outcome: RunOutcome, session: sp.SessionSpec, stores: dict[str, dict[str, str]]) -> None:
+        try:
+            from types import SimpleNamespace
+
+            from curator import usage
+
+            self.events_seen += len(outcome.tool_events)
+            files: dict[str, str] = {}
+            for key in visible_store_keys(stores, session):
+                files.update(stores[key])
+            usage.log_hits(
+                SimpleNamespace(session_id=outcome.session_id, tool_events=outcome.tool_events),
+                question=session.question, tenant=session.tenant, user=session.user, store_files=files, db=self.db,
+            )
+        except Exception as exc:
+            self.errors.append(f"usage log: {exc}")
+
+    def metrics(self, stores: dict[str, dict[str, str]], today: date, rules: list[mm.ChangeRule]) -> dict[str, Any]:
+        try:
+            from curator import usage
+
+            view = build_view(stores, list(stores), today)
+            if not view.structured:
+                return {"skipped": "no structured facts", "errors": self.errors}
+            conn = usage.connect(self.db)
+            try:
+                hit_subjects = {r[0] for r in conn.execute(
+                    "SELECT DISTINCT subject FROM memory_hits WHERE subject IS NOT NULL")}
+                cfg = {**usage.load_config(), "min_observation_days": 0, "min_sessions_observed": 0}
+                proposals = usage.usage_proposals(view.raw_facts, conn, config=cfg)
+                hits = conn.execute("SELECT COUNT(*) FROM memory_hits").fetchone()[0]
+            finally:
+                conn.close()
+            survivors = {f.id for f in view.active if f.authority == "policy"} | {
+                f.id for f in view.active for r in rules if r.about(f) and r.says_new(f)
+            }
+            out = mm.usage_metrics(proposals, survivors, len(view.facts), hit_subjects, {f.subject for f in view.active})
+            if not self.events_seen:
+                out["hit_coverage"] = None
+            out["hits"] = hits
+            out["proposals"] = {op: sum(1 for p in proposals if p.op == op) for op in ("prune", "promote")}
+            out["errors"] = self.errors
+            return out
+        except Exception as exc:
+            return {"error": f"usage metrics: {exc}", "errors": self.errors}
 
 
 JUDGED_FIELDS = ("answer_score", "rubric", "judge_summary", "precision")
@@ -261,10 +337,13 @@ class ReplayBackend:
     def run_session(self, prov: dict[str, Any], session: sp.SessionSpec, today: date) -> RunOutcome:
         prev = next(s for s in self.previous["sessions"] if s["id"] == session.id)
         self._current = session.id
+        events_path = self.raw_dir / self.previous["scenario"] / session.id / "tool_events.json"
+        events = json.loads(events_path.read_text()) if events_path.exists() else []
         return RunOutcome(
             session_id=prev.get("session_id", ""), answer=prev["answer"], usage=prev.get("usage"),
             stop_reason=prev.get("stop_reason"), tool_calls=prev.get("tool_calls", 0),
             errors=[e.removeprefix("session: ") for e in prev.get("errors", []) if e.startswith("session: ")],
+            tool_events=events,
         )
 
     def fetch_stores(self, prov: dict[str, Any]) -> dict[str, dict[str, str]]:

@@ -63,6 +63,7 @@ class LiveBackend:
         )
         return RunOutcome(
             session_id=res.session_id, answer=res.answer, usage=res.usage, memory_writes=res.memory_writes,
+            tool_events=res.tool_events,
             stop_reason=res.stop_reason, tool_calls=len(res.tool_events), errors=list(getattr(res, "errors", [])),
         )
 

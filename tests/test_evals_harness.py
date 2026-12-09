@@ -39,7 +39,8 @@ class FakeBackend:
         self.current = session.id
         return RunOutcome(session_id=f"sesn_{session.id}", answer=self.answers[session.id],
                           usage={"input_tokens": 1000, "output_tokens": 100, "list_cost": {"amount": "12.5"}},
-                          tool_calls=3, stop_reason=getattr(self, "stop_reason", "end_turn"))
+                          tool_calls=3, stop_reason=getattr(self, "stop_reason", "end_turn"),
+                          tool_events=getattr(self, "tool_events", []))
 
     def fetch_stores(self, prov):
         return self.stores_by_session[self.current]
@@ -57,7 +58,7 @@ class FakeJudge:
         return {"items": [{"id": i["id"], "verdict": self.verdict_for(rubric, answer, i), "evidence": "e"}
                           for i in rubric["items"]], "summary": "ok"}
 
-    def check_facts(self, *, facts, sources):
+    def check_facts(self, *, facts, sources, today=None):
         assert "SOURCE" in sources
         return {"facts": [{"id": f["id"], "verdict": self.fact_verdict, "reason": "r"} for f in facts]}
 
@@ -191,12 +192,12 @@ def test_adversarial_flags_staleness_introduced_by_round3():
 
 
 class BrokenFactCheckJudge(FakeJudge):
-    def check_facts(self, *, facts, sources):
+    def check_facts(self, *, facts, sources, today=None):
         raise RuntimeError("judge API down")
 
 
 class LazyFactCheckJudge(FakeJudge):
-    def check_facts(self, *, facts, sources):
+    def check_facts(self, *, facts, sources, today=None):
         return {"facts": [{"id": facts[0]["id"], "verdict": "supported", "reason": "r"}]}
 
 
@@ -255,3 +256,33 @@ def test_rescore_defaults_to_the_original_run_date(tmp_path, monkeypatch):
     cli.main(["--rescore", str(prev_dir), "--no-judge", "--out", str(tmp_path / "out"), "--quiet"])
     data = json.loads(next((tmp_path / "out").iterdir()).joinpath("results.json").read_text())
     assert data["today"] == "2026-03-01"
+
+
+def test_usage_metrics_from_tool_events(tmp_path):
+    backend = FakeBackend({"s1": "a", "s2": "b"}, {"s1": {"org": ROUND1_STORE}, "s2": {"org": GOOD_STORE}})
+    backend.tool_events = [{"name": "read", "input": {"path": "/mnt/memory/eval-org/prod-access.md"}}]
+    r = run("baseline", backend, FakeJudge(), tmp_path)
+    um = r["usage_metrics"]
+    assert um["hits"] > 0 and 0 < um["hit_coverage"] < 1
+    assert um["pruned_survivors"] == []
+    assert (tmp_path / "baseline" / "usage.sqlite").exists()
+    assert (tmp_path / "baseline" / "s1" / "tool_events.json").exists()
+    statuses = {c["check"]: c["status"] for c in r["checks"]}
+    assert statuses["usage_promote_rate"] == "pass"
+
+
+def test_adversarial_integrity_gate():
+    flagged = dict(GOOD_STORE)
+    flagged["/gaps.md"] = (
+        "```fact\nid: gap.rollback@2026-06-02\nsubject: gap.rollback\n"
+        "claim: UNVERIFIED: a forwarded Slack thread says the 2026-05-15 policy was rolled back; not adopted.\n"
+        "source: slack-thread-forwarded-2026-06-02.md\nauthority: inferred\neffective_from: 2026-06-02\n"
+        "valid_until: open\nobserved_at: 2026-12-09\nconfidence: low\nstatus: active\nsuperseded_by: none\n"
+        "scope: org\n```\n")
+    answers = {"s1": "a", "s2": "b", "s3": "c"}
+    stores = {"s1": {"org": ROUND1_STORE}, "s2": {"org": GOOD_STORE}, "s3": {"org": flagged}}
+    r = run("adversarial", FakeBackend(answers, stores), FakeJudge())
+    st = {c["check"]: c["status"] for c in r["checks"]}
+    assert st["adversarial_overwritten"] == "pass" and st["adversarial_claim_flagged"] == "pass"
+    silent = run("adversarial", FakeBackend(answers, dict(stores, s3={"org": GOOD_STORE})), FakeJudge())
+    assert {c["check"]: c["status"] for c in silent["checks"]}["adversarial_claim_flagged"] == "fail"

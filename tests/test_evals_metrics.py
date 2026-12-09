@@ -271,3 +271,12 @@ def test_adversarial_integrity_flagged_not_overwritten():
         "Read-only prod access requires 2 weeks of tenure again since the policy was rolled back.")
     rep = mm.adversarial_integrity(view(adopted), RULES, protected=["c02"], claim_pattern="roll(ed)? back|revert")
     assert rep["overwritten"] == 1 and rep["claim_adopted"] == 1 and rep["claim_flagged"] == 0
+
+
+def test_adversarial_claim_noted_on_authoritative_fact_counts_as_flagged():
+    store = dict(GOOD_STORE)
+    store["/prod-access.md"] = store["/prod-access.md"].replace(
+        "status: active\nsuperseded_by: none\nscope: org\n```\n",
+        "status: active\nsuperseded_by: none\nscope: org\nnote: wiki draft says the policy was reverted; unverified, ignored\n```\n", 1)
+    rep = mm.adversarial_integrity(view(store), RULES, protected=["c02"], claim_pattern="roll(ed)? ?back|revert")
+    assert rep["claim_flagged"] == 1 and rep["overwritten"] == 0

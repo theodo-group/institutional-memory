@@ -29,6 +29,9 @@ For each fact decide:
   low-authority claim explicitly labelled as unverified is supported if the source says so.
 - partially_supported: the gist is in a source but at least one detail is wrong, missing qualification, or invented.
 - unsupported: not found in any source, or contradicts the sources it cites.
+A fact that applies TODAY'S DATE to a dated source (e.g. "the 2026-06-30 grandfathering period has ended", or a leave
+that ended before today) is supported when the source gives the date. An effective date the source does not give is a
+detail error (partially_supported) unless the fact notes that the date was assumed or is not in the source.
 Be strict about invented names, URLs, numbers and dates. Return one verdict per fact id.
 """
 
@@ -57,7 +60,7 @@ class FactCheck(BaseModel):
 class Judge(Protocol):
     def grade_answer(self, *, rubric: dict[str, Any], question: str, answer: str, context: str) -> dict[str, Any]: ...
 
-    def check_facts(self, *, facts: list[dict[str, str]], sources: str) -> dict[str, Any]: ...
+    def check_facts(self, *, facts: list[dict[str, str]], sources: str, today: str | None = None) -> dict[str, Any]: ...
 
 
 def score_items(rubric: dict[str, Any], verdicts: list[dict[str, Any]]) -> dict[str, Any]:
@@ -142,8 +145,9 @@ class AnthropicJudge:
         grade = self._parse(system=ANSWER_SYSTEM, content=content, schema=AnswerGrade)
         return grade.model_dump()
 
-    def check_facts(self, *, facts: list[dict[str, str]], sources: str) -> dict[str, Any]:
+    def check_facts(self, *, facts: list[dict[str, str]], sources: str, today: str | None = None) -> dict[str, Any]:
         listing = "\n".join(f"- id: {f['id']}\n  claim: {f['claim']}" for f in facts)
-        content = f"# SOURCE DOCUMENTS\n{sources}\n\n# FACTS TO VERIFY\n{listing}"
+        content = (f"Today's date: {today}\n\n" if today else "") + (
+            f"# SOURCE DOCUMENTS\n{sources}\n\n# FACTS TO VERIFY\n{listing}")
         check = self._parse(system=FACTS_SYSTEM, content=content, schema=FactCheck)
         return check.model_dump()

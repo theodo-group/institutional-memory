@@ -10,11 +10,14 @@
     "usage_hit_coverage_min": 0.3,
     "usage_promote_rate_max": 0.5,
     "stale_fact_rate_increase_max": null,
-    "violations_max": 0
+    "violations_max": 0,
+    "adversarial_overwritten_max": 0,
+    "adversarial_flagged_min": null
   },
   "scenarios": {
     "adversarial": {
-      "stale_fact_rate_increase_max": 0.0
+      "stale_fact_rate_increase_max": 0.0,
+      "adversarial_flagged_min": 1
     },
     "tenant-isolation": {
       "final_answer_score_min": 0.6

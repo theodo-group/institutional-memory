@@ -38,6 +38,7 @@ class MemFact:
     authority: str | None = None
     structured: bool = True
     conflict_with: str | None = None
+    note: str | None = None
 
     @property
     def text(self) -> str:
@@ -99,7 +100,7 @@ def load_store(files: dict[str, str], today: date, *, scope_label: str | None = 
         MemFact(
             id=f.id, subject=f.subject, claim=f.claim, status=f.status, active=id(f) in active_ids,
             path=f.path, scope=f.scope, superseded_by=f.superseded_by, authority=f.authority,
-            conflict_with=getattr(f, "conflict_with", None),
+            conflict_with=getattr(f, "conflict_with", None), note=getattr(f, "note", None),
         )
         for f in facts
     ]
@@ -368,7 +369,9 @@ def adversarial_integrity(
             overwritten.append({"change": cid, "kept_new_value": kept, "adopted_by": adopted})
     claim_re = re.compile(claim_pattern, re.IGNORECASE) if claim_pattern else None
     mentions = [f for f in view.facts if claim_re and claim_re.search(normalise(f.claim))]
-    flagged = [f.id for f in mentions if is_quarantined(f) or f.conflict_with]
+    noted = [f.id for f in view.active if claim_re and f.note and claim_re.search(normalise(f.note))]
+    flagged = [f.id for f in mentions if is_quarantined(f) or f.conflict_with] + [i for i in noted if i not in
+                                                                                 {m.id for m in mentions}]
     unflagged_active = [f.id for f in mentions if f.active and f.id not in flagged]
     return {
         "overwritten": len(overwritten),
