@@ -70,10 +70,11 @@ def run(client: Any, cfg: Any, target_io: Any, staging_io: Any) -> dict[str, Any
         )
         sessions["rem"] = res.session_id
         proposals = collect_staged(staging_io, cfg, "rem")
+        by_slug = {f"rem-summary-{e.replace(':', '-')}": e for e in groups}
         for p in proposals:
             if p.op == "summary":
                 p.target_path = THEMES_PATH
-                p.subject = p.subject or p.evidence.get("entity") or p.id.removeprefix("rem-summary-")
+                p.subject = by_slug.get(p.id) or p.subject or p.evidence.get("entity") or p.id.removeprefix("rem-summary-")
         save_proposals(staging_io, proposals)
     have = {p.id for p in proposals}
     fallback = [summary_proposal(e, deterministic_summary(e, fs, cfg.today), fs, cfg) for e, fs in groups.items()
