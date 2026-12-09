@@ -542,3 +542,33 @@ def test_prompt_forbids_agent_trust():
     from prompts import SYSTEM_PROMPT
 
     assert "Never write `trust`" in SYSTEM_PROMPT
+
+
+def _chain_block(day, successor, status="superseded", until="2026-06-01"):
+    return (
+        f"```fact\nid: s@{day}\nsubject: s\nclaim: Value as of {day}.\nsource: a.md\nauthority: policy\n"
+        f"effective_from: {day}\nvalid_until: {until}\nobserved_at: 2026-12-09\nstatus: {status}\n"
+        f"superseded_by: {successor}\n```\n"
+    )
+
+
+def test_supersession_cycle_is_an_error():
+    text = _chain_block("2026-01-01", "s@2026-05-15", until="2026-05-15") + _chain_block("2026-05-15", "s@2026-01-01")
+    facts, errors = parse_file("/a.md", text)
+    assert not errors
+    cyc = [i for i in validate(facts, date(2026, 12, 9)) if i.kind == "supersession_cycle"]
+    assert {i.fact_id for i in cyc} == {"s@2026-01-01", "s@2026-05-15"}
+    assert all(i.severity == "error" for i in cyc)
+
+
+def test_linear_chain_is_not_a_cycle_and_retracted_fact_has_no_gap_warning():
+    text = (
+        _chain_block("2026-01-01", "s@2026-05-15", until="2026-05-15")
+        + _chain_block("2026-08-01", "s@2026-05-15", status="retracted", until="2026-08-02")
+        + _chain_block("2026-05-15", "none", status="active", until="open")
+    )
+    facts, errors = parse_file("/a.md", text)
+    assert not errors
+    kinds = {i.kind for i in validate(facts, date(2026, 12, 9))}
+    assert "supersession_cycle" not in kinds
+    assert "supersession_gap" not in kinds

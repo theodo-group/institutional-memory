@@ -85,6 +85,7 @@ A fact is **true on day d** when `effective_from <= d < valid_until` and its sta
 | `missing_provenance` | error | One of source, authority, effective_from or observed_at is missing |
 | `duplicate_id` | error | The same id appears twice in one scope |
 | `dangling_superseded_by` | error | `superseded_by` points at no fact, or at the fact itself |
+| `supersession_cycle` | error | A `superseded_by` chain loops back on itself, so the subject has no current value |
 | `missing_superseded_by` | error | `status: superseded` with no successor |
 | `inconsistent_status` | error/warning | An active fact names a successor, a superseded fact has no `valid_until`, or the window is empty |
 | `conflicting_active` | error | Two active facts share a subject and scope, and their windows overlap. This is what overwrite-by-append looks like |

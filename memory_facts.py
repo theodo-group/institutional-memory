@@ -424,7 +424,7 @@ def validate(facts: list[Fact], today: date) -> list[Issue]:
                         f,
                         f"superseded by lower-authority {succ.id!r} ({succ.authority} < {f.authority})",
                     )
-                if f.valid_until and succ.effective_from and f.valid_until != succ.effective_from:
+                if f.status != "retracted" and f.valid_until and succ.effective_from and f.valid_until != succ.effective_from:
                     add(
                         "supersession_gap",
                         "warning",
@@ -441,6 +441,20 @@ def validate(facts: list[Fact], today: date) -> list[Issue]:
 
         if f.effective_from and f.valid_until and f.valid_until <= f.effective_from:
             add("inconsistent_status", "error", f, "valid_until is not after effective_from")
+
+    def successor(f: Fact) -> Fact | None:
+        if not f.superseded_by:
+            return None
+        return by_scoped_id.get((f.scope, f.superseded_by)) or by_id.get(f.superseded_by)
+
+    for f in facts:
+        seen = {id(f)}
+        cur = successor(f)
+        while cur is not None and id(cur) not in seen:
+            seen.add(id(cur))
+            cur = successor(cur)
+        if cur is f and len(seen) > 1:
+            add("supersession_cycle", "error", f, "superseded_by chain loops back to this fact; the subject has no current value")
 
     groups: dict[tuple[str, str], list[Fact]] = {}
     for f in facts:
