@@ -9,7 +9,7 @@ from typing import Any
 from memory_facts import Fact, _iter_blocks, parse_store, render_fact, validate
 
 MAX_LOSS = 0.25
-_TRANSITION_FIELDS = ("status", "valid_until", "superseded_by", "note", "conflict_with")
+_TRANSITION_FIELDS = ("status", "valid_until", "superseded_by", "note", "conflict_with", "trust")
 SNAPSHOT_DIR = Path(__file__).resolve().parent.parent / "snapshots"
 
 
@@ -49,6 +49,8 @@ def guard(
         if old is None:
             continue
         changed = [k for k in frozen if getattr(old, k) != getattr(f, k)]
+        if old.trust and not f.trust:
+            violations.append(f"fact {f.id!r} lost its trust marking")
         if changed:
             violations.append(f"fact {f.id!r} rewritten in place (immutable fields changed: {changed})")
 

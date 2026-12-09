@@ -174,3 +174,13 @@ def test_guard_rejects_in_place_claim_rewrite():
     a = {"/facts.md": b["/facts.md"].replace("claim: claim 1", "claim: something else")}
     r = guard(b, a, TODAY)
     assert not r.ok and any("rewritten in place" in v for v in r.violations)
+
+
+def test_guard_allows_trust_change_but_not_origin_or_trust_removal():
+    b = {"/facts.md": fact(1, extra="origin: doc\ntrust: unverified\n")}
+    ok = {"/facts.md": b["/facts.md"].replace("trust: unverified", "trust: verified")}
+    assert guard(b, ok, TODAY).ok
+    no_trust = {"/facts.md": b["/facts.md"].replace("trust: unverified\n", "")}
+    assert not guard(b, no_trust, TODAY).ok
+    new_origin = {"/facts.md": b["/facts.md"].replace("origin: doc", "origin: user")}
+    assert not guard(b, new_origin, TODAY).ok
