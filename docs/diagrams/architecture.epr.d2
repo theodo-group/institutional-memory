@@ -1,0 +1,74 @@
+# Institutional Memory Agent — how the codebase works
+
+operator: "Operator" { shape: person }
+
+create: "<b>create_agent.py</b><br><small>one-time provisioning</small>" { shape: rectangle }
+run1: "<b>run_session_1.py</b><br><small>baseline question</small>" { shape: rectangle }
+run2: "<b>run_session_2.py</b><br><small>same question, new docs</small>" { shape: rectangle }
+inspect: "<b>inspect_memory.py</b><br><small>list / dump memories</small>" { shape: rectangle }
+curatorpy: "<b>stretch_memory_curator.py</b><br><small>stretch goal</small>" { shape: rectangle }
+
+ids: "<b>.agent_id · .environment_id<br>.memory_store_id</b>" { shape: rectangle }
+round1: "<b>synthetic-data/round1</b><br><small>handbook, access policy, directory</small>" { shape: rectangle }
+round2: "<b>synthetic-data/round2</b><br><small>policy + directory updates</small>" { shape: rectangle }
+outputs: "<b>outputs/</b><br><small>session1.txt · session2.txt</small>" { shape: rectangle }
+
+agent: "<b>Institutional Memory Agent</b><br><small>claude-sonnet-4-6 · memory protocol prompt</small>" { shape: rectangle }
+env: "<b>Cloud Environment</b><br><small>session container</small>" { shape: rectangle }
+s1: "<b>Session 1</b><br><small>reads round1, answers, saves memory</small>" { shape: rectangle }
+s2: "<b>Session 2</b><br><small>reads memory, reconciles, answers</small>" { shape: rectangle }
+mem: "<b>Memory Store</b><br><small>/mnt/memory/</small>" { shape: cylinder }
+curator: "<b>Memory Curator session</b><br><small>claude-haiku-4-5 · hygiene only</small>" { shape: rectangle }
+
+operator -> create: "1"
+operator -> run1: "2"
+operator -> run2: "3"
+operator -> inspect
+operator -> curatorpy
+
+create -> agent: "agents.create"
+create -> env: "environments.create"
+create -> mem: "memory_stores.create"
+create -> ids: "saves IDs"
+ids -> run1
+ids -> run2
+
+round1 -> run1: "inlined in prompt"
+round2 -> run2: "inlined in prompt"
+run1 <-> s1: "sessions.create · events stream"
+run2 <-> s2: "sessions.create · events stream"
+run1 -> outputs
+run2 -> outputs
+
+agent -> s1
+agent -> s2
+s1 <-> mem: "read / write"
+s2 <-> mem: "read / update"
+
+inspect -> mem: "memories.list / retrieve"
+curatorpy -> curator: "agents.create · sessions.create"
+curator -> mem { style.stroke-dash: 3 }
+
+Scripts: "Local scripts (Anthropic Python SDK)" {
+  create
+  run1
+  run2
+  inspect
+  curatorpy
+}
+
+Files: "Local files" {
+  ids
+  round1
+  round2
+  outputs
+}
+
+Platform: "Claude Managed Agents" {
+  agent
+  env
+  s1
+  s2
+  mem
+  curator
+}

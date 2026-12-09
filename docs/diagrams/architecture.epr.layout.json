@@ -1,0 +1,52 @@
+{
+  "gridSize": 40,
+  "nodes": {
+    "agent": { "cx": 39, "cy": 5, "w": 9, "h": 2, "borderColor": "purple" },
+    "create": { "cx": 20, "cy": 8, "w": 7, "h": 2, "borderColor": "blue" },
+    "curator": { "cx": 39, "cy": 35, "w": 9, "h": 2, "borderColor": "purple", "borderStyle": "dashed" },
+    "curatorpy": { "cx": 20, "cy": 35, "w": 7, "h": 2, "borderColor": "blue", "borderStyle": "dashed" },
+    "env": { "cx": 39, "cy": 10, "w": 9, "h": 2, "borderColor": "purple" },
+    "ids": { "cx": 5, "cy": 8, "w": 8, "h": 2, "borderColor": "gray" },
+    "inspect": { "cx": 20, "cy": 29, "w": 7, "h": 2, "borderColor": "blue" },
+    "mem": { "cx": 54, "cy": 18, "w": 6, "h": 4, "borderColor": "teal", "fillColor": "teal" },
+    "operator": { "cx": 20, "cy": 1, "w": 3, "h": 3 },
+    "outputs": { "cx": 5, "cy": 19, "w": 8, "h": 2, "borderColor": "green" },
+    "round1": { "cx": 5, "cy": 14, "w": 8, "h": 2, "borderColor": "orange" },
+    "round2": { "cx": 5, "cy": 24, "w": 8, "h": 2, "borderColor": "orange" },
+    "run1": { "cx": 20, "cy": 15, "w": 7, "h": 2, "borderColor": "blue" },
+    "run2": { "cx": 20, "cy": 22, "w": 7, "h": 2, "borderColor": "blue" },
+    "s1": { "cx": 39, "cy": 15, "w": 9, "h": 2, "borderColor": "purple" },
+    "s2": { "cx": 39, "cy": 22, "w": 9, "h": 2, "borderColor": "purple" }
+  },
+  "edges": {
+    "agent->s1": { "sourceSide": "E", "targetSide": "E", "color": "purple", "lineStyle": "dotted" },
+    "agent->s2": { "sourceSide": "E", "targetSide": "E", "color": "purple", "lineStyle": "dotted" },
+    "create->agent": { "sourceSide": "E", "targetSide": "W", "color": "purple" },
+    "create->env": { "sourceSide": "E", "targetSide": "W", "color": "purple" },
+    "create->ids": { "sourceSide": "W", "targetSide": "E", "color": "gray" },
+    "create->mem": { "sourceSide": "E", "targetSide": "N", "color": "teal" },
+    "curator->mem": { "sourceSide": "E", "targetSide": "S", "color": "teal", "lineStyle": "dashed" },
+    "curatorpy->curator": { "sourceSide": "E", "targetSide": "W", "color": "purple", "lineStyle": "dashed" },
+    "ids->run1": { "sourceSide": "E", "targetSide": "W", "color": "gray", "lineStyle": "dashed" },
+    "ids->run2": { "sourceSide": "E", "targetSide": "W", "color": "gray", "lineStyle": "dashed" },
+    "inspect->mem": { "sourceSide": "E", "targetSide": "S", "color": "teal" },
+    "operator->create": { "sourceSide": "S", "targetSide": "N" },
+    "operator->curatorpy": { "sourceSide": "E", "targetSide": "E" },
+    "operator->inspect": { "sourceSide": "E", "targetSide": "E" },
+    "operator->run1": { "sourceSide": "E", "targetSide": "E" },
+    "operator->run2": { "sourceSide": "E", "targetSide": "E" },
+    "round1->run1": { "sourceSide": "E", "targetSide": "W", "color": "orange" },
+    "round2->run2": { "sourceSide": "E", "targetSide": "W", "color": "orange" },
+    "run1->outputs": { "sourceSide": "W", "targetSide": "E", "color": "green" },
+    "run1->s1": { "sourceSide": "E", "targetSide": "W", "color": "purple" },
+    "run2->outputs": { "sourceSide": "W", "targetSide": "E", "color": "green" },
+    "run2->s2": { "sourceSide": "E", "targetSide": "W", "color": "purple" },
+    "s1->mem": { "sourceSide": "E", "targetSide": "W", "color": "teal", "width": "L" },
+    "s2->mem": { "sourceSide": "E", "targetSide": "W", "color": "teal", "width": "L" }
+  },
+  "areas": {
+    "Files": { "borderColor": "gray", "fillColor": "gray" },
+    "Platform": { "borderColor": "purple", "fillColor": "purple" },
+    "Scripts": { "borderColor": "blue", "fillColor": "blue" }
+  }
+}
