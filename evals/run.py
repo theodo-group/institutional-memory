@@ -33,7 +33,7 @@ RESULTS_DIR = sp.EVALS_DIR / "results"
 
 class LiveBackend:
     def __init__(self, client: Any, *, budget_cents: int | None, verbose: bool, system_prompt: str | None,
-                 model: str | None):
+                 model: str | None, memory_mode: str = "inline"):
         import session_runner as sr
 
         self.sr = sr
@@ -42,6 +42,7 @@ class LiveBackend:
         self.verbose = verbose
         self.system_prompt = system_prompt
         self.model = model
+        self.memory_mode = memory_mode
         self.provisioned: list[dict[str, Any]] = []
 
     def provision(self, scenario: sp.Scenario, prefix: str) -> dict[str, Any]:
@@ -59,12 +60,15 @@ class LiveBackend:
             question=session.question, title=session.title or session.id, doc_paths=session.doc_paths(),
             today=today, tenant_id=session.tenant, user_id=session.user,
             extra_instructions=session.extra_instructions, verbose=self.verbose, budget=self.budget,
-            report_stores=False,
+            report_stores=False, memory_mode=self.memory_mode,
         )
         return RunOutcome(
             session_id=res.session_id, answer=res.answer, usage=res.usage, memory_writes=res.memory_writes,
             tool_events=res.tool_events,
-            stop_reason=res.stop_reason, tool_calls=len(res.tool_events), errors=list(getattr(res, "errors", [])),
+            stop_reason=res.stop_reason, tool_calls=len(res.tool_events),
+            errors=list(getattr(res, "errors", [])) + ([f"memory phase: {res.memory_error or res.memory_stop_reason}"]
+                                                       if res.memory_status == "error" else []),
+            timings=dict(res.timings), memory_mode=res.memory_mode, memory_summary=res.memory_summary,
         )
 
     def fetch_stores(self, prov: dict[str, Any]) -> dict[str, dict[str, str]]:
@@ -105,6 +109,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--budget-cents", type=int, default=200, help="per-session spend cap (0 = none)")
     p.add_argument("--agent-model", default=None, help="override the agent model passed to provision()")
     p.add_argument("--prompt", default=None, help="python path MODULE:ATTR of an alternative system prompt")
+    p.add_argument("--memory-mode", choices=["inline", "deferred"], default="inline",
+                   help="inline: memory written before the answer; deferred: answer turn, then a memory turn")
     p.add_argument("--keep-resources", action="store_true", help="do not tear down provisioned resources")
     p.add_argument("--rescore", type=Path, default=None, help="results dir of a previous run to re-judge")
     p.add_argument("--validate", action="store_true", help="validate scenario specs and exit (offline)")
@@ -166,7 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     live = None
     if not args.rescore:
         live = LiveBackend(client, budget_cents=args.budget_cents or None, verbose=not args.quiet,
-                           system_prompt=load_prompt(args.prompt), model=args.agent_model)
+                           system_prompt=load_prompt(args.prompt), model=args.agent_model,
+                           memory_mode=args.memory_mode)
 
     results = []
     try:
@@ -204,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         "git": git_rev(),
         "judge_model": None if args.no_judge else args.judge_model,
         "prompt": args.prompt or "prompts.SYSTEM_PROMPT",
+        "memory_mode": args.memory_mode,
         "rescored_from": str(args.rescore) if args.rescore else None,
         "thresholds": thresholds,
         "passed": bool(results) and all(r["passed"] for r in results),

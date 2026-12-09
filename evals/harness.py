@@ -26,6 +26,9 @@ class RunOutcome:
     tool_calls: int = 0
     errors: list[str] = field(default_factory=list)
     tool_events: list[dict[str, Any]] = field(default_factory=list)
+    timings: dict[str, float] = field(default_factory=dict)
+    memory_mode: str = "inline"
+    memory_summary: str = ""
 
 
 class Backend(Protocol):
@@ -109,7 +112,11 @@ def evaluate_session(
         "tool_calls": outcome.tool_calls,
         "growth": mm.growth(stores, view_all),
         "errors": [f"session: {e}" for e in outcome.errors],
+        "memory_mode": outcome.memory_mode,
+        "timings": outcome.timings,
     }
+    if outcome.memory_summary:
+        record["memory_summary"] = outcome.memory_summary
 
     if scenario.ledger_applies(session.id) and rules:
         org_view = build_view(stores, ["org"], today)
@@ -343,7 +350,8 @@ class ReplayBackend:
             session_id=prev.get("session_id", ""), answer=prev["answer"], usage=prev.get("usage"),
             stop_reason=prev.get("stop_reason"), tool_calls=prev.get("tool_calls", 0),
             errors=[e.removeprefix("session: ") for e in prev.get("errors", []) if e.startswith("session: ")],
-            tool_events=events,
+            tool_events=events, timings=prev.get("timings") or {}, memory_mode=prev.get("memory_mode", "inline"),
+            memory_summary=prev.get("memory_summary", ""),
         )
 
     def fetch_stores(self, prov: dict[str, Any]) -> dict[str, dict[str, str]]:

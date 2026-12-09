@@ -106,7 +106,7 @@ def render_summary(run: dict[str, Any]) -> str:
     lines = [
         f"# Eval run {run['run_id']}",
         "",
-        f"- today: {run['today']}  judge: {run.get('judge_model') or 'disabled'}  agent prompt: {run.get('prompt', 'prompts.SYSTEM_PROMPT')}",
+        f"- today: {run['today']}  judge: {run.get('judge_model') or 'disabled'}  agent prompt: {run.get('prompt', 'prompts.SYSTEM_PROMPT')}  memory mode: {run.get('memory_mode', 'inline')}",
         f"- git: {run.get('git', '?')}",
         f"- overall: **{'PASS' if run['passed'] else 'FAIL'}**",
         "",
