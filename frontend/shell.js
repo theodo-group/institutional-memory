@@ -1,0 +1,409 @@
+import * as ui from "/ui.js";
+
+const { h, icon, chip, toast } = ui;
+const LS_KEY = "im.shell";
+
+const saved = (() => { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch { return {}; } })();
+const state = {
+  status: null,
+  ready: false,
+  tenant: saved.tenant ?? null,
+  user: saved.user ?? null,
+  today: saved.today ?? null,
+  max_cost_cents: saved.max_cost_cents ?? 200,
+  main: saved.main || "chat",
+  side: saved.side === undefined ? "memory" : saved.side,
+  boot: null,
+};
+Object.defineProperty(state, "maxCostCents", { get: () => state.max_cost_cents, set: (v) => setState({ max_cost_cents: v }) });
+const persist = () => {
+  try {
+    const { tenant, user, today, max_cost_cents, main, side } = state;
+    localStorage.setItem(LS_KEY, JSON.stringify({ tenant, user, today, max_cost_cents, main, side }));
+  } catch {}
+};
+
+/* ------------------------------------------------------------ event bus */
+
+const listeners = new Map();
+function on(evt, fn) {
+  if (!listeners.has(evt)) listeners.set(evt, new Set());
+  listeners.get(evt).add(fn);
+  return () => listeners.get(evt)?.delete(fn);
+}
+function emit(evt, data) {
+  if (evt === "state" && data && !data.changed) return setState(data);
+  for (const fn of [...(listeners.get(evt) || [])]) {
+    try { fn(data); } catch (e) { console.error(`[${evt}]`, e); }
+  }
+}
+function setState(patch) {
+  const changed = Object.keys(patch).filter((k) => state[k] !== patch[k]);
+  if (!changed.length) return;
+  Object.assign(state, patch);
+  persist();
+  for (const k of changed) emit(`state:${k}`, state[k]);
+  emit("state", { changed, state });
+}
+
+/* ------------------------------------------------------------ http */
+
+async function api(path, opts = {}) {
+  const { body, query, method, signal } = opts;
+  let url = path;
+  if (query) {
+    const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== "")).toString();
+    if (qs) url += (url.includes("?") ? "&" : "?") + qs;
+  }
+  const res = await fetch(url, {
+    method: method || (body !== undefined ? "POST" : "GET"),
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || res.statusText || `HTTP ${res.status}`);
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+async function stream(path, body, onEvent, { signal, method = "POST" } = {}) {
+  const res = await fetch(path, {
+    method, headers: { "Content-Type": "application/json" },
+    body: method === "GET" ? undefined : JSON.stringify(body ?? {}), signal,
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    const err = new Error(d.error || res.statusText); err.status = res.status;
+    throw err;
+  }
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "", last = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+      if (line) { last = JSON.parse(line); onEvent?.(last); }
+    }
+  }
+  if (buf.trim()) { last = JSON.parse(buf); onEvent?.(last); }
+  return last;
+}
+
+/** Common params every panel can forward to the backend: scope, as-of date and spend cap. */
+const scopeParams = () => ({
+  tenant: state.tenant, user: state.user,
+  today: state.today || undefined, max_cost_cents: state.max_cost_cents,
+});
+
+/* ------------------------------------------------------------ panels */
+
+const panels = new Map();  // id -> { id, js, css, mod, meta, view, root, inst, off: Set, error }
+const $rail = document.getElementById("tabs");
+const $views = document.getElementById("views");
+
+function makeCtx(p) {
+  const offs = p.off;
+  return {
+    id: p.id,
+    api, stream, state, setState, emit, ui, scopeParams,
+    on(evt, fn) { const off = on(evt, fn); offs.add(off); return off; },
+    visible: () => state.main === p.id || state.side === p.id,
+    show: (id = p.id) => select(id),
+  };
+}
+
+function ensureCss(p) {
+  if (!p.css) return;
+  if (!document.querySelector(`link[data-panel="${p.id}"]`)) {
+    document.head.append(h("link", { rel: "stylesheet", href: `${p.css}?v=${Date.now()}`, "data-panel": p.id }));
+  }
+}
+
+function mountPanel(p) {
+  if (p.inst || p.error || !p.mod) return;
+  if (!p.view) {
+    p.root = h("div", { class: "panel-root" });
+    p.view = h("section", { class: "view", "data-panel": p.id, role: "tabpanel", "aria-label": p.meta.title, hidden: true }, p.root);
+    $views.append(p.view);
+  }
+  ensureCss(p);
+  try {
+    p.inst = p.mod.mount(p.root, makeCtx(p)) || {};
+  } catch (e) {
+    console.error(`panel ${p.id} mount failed`, e);
+    p.root.replaceChildren(ui.errorState(e, () => { p.error = null; unmountPanel(p); mountPanel(p); layout(); }));
+    p.inst = { unmount() {} };
+  }
+}
+
+function unmountPanel(p) {
+  try { p.inst?.unmount?.(); } catch (e) { console.error(e); }
+  p.inst = null;
+  for (const off of p.off) off();
+  p.off.clear();
+  p.root?.replaceChildren();
+}
+
+async function importPanel(info, bust) {
+  const p = panels.get(info.id) || { id: info.id, off: new Set() };
+  Object.assign(p, info);
+  try {
+    p.mod = await import(`${info.js}?v=${bust || info.v}`);
+    p.meta = { id: info.id, title: info.id, icon: "info", order: 99, ...(p.mod.meta || {}) };
+    p.error = null;
+  } catch (e) {
+    console.error(`panel ${info.id} failed to load`, e);
+    p.mod = null;
+    p.error = e;
+    p.meta = p.meta || { id: info.id, title: info.id, icon: "alert", order: 99 };
+  }
+  panels.set(info.id, p);
+  return p;
+}
+
+async function loadPanels() {
+  const { panels: list, boot } = await api("/api/dev/panels");
+  state.boot = boot;
+  await Promise.all(list.map((info) => importPanel(info)));
+  for (const id of [...panels.keys()]) if (!list.some((x) => x.id === id)) { unmountPanel(panels.get(id)); panels.get(id).view?.remove(); panels.delete(id); }
+  renderRail();
+  layout();
+}
+
+function sorted() { return [...panels.values()].sort((a, b) => (a.meta.order ?? 99) - (b.meta.order ?? 99) || a.id.localeCompare(b.id)); }
+
+function renderRail() {
+  $rail.replaceChildren(...sorted().map((p, i) => {
+    const b = h("button", {
+      class: `rail-btn ${p.error ? "broken" : ""} ${state.side === p.id ? "side" : ""}`,
+      role: "tab", "aria-selected": state.main === p.id ? "true" : "false", tabindex: state.main === p.id ? "0" : "-1",
+      "aria-label": p.meta.title, "data-tip": `${p.meta.title}${i < 9 ? `  ⌥${i + 1}` : ""}${p.error ? " — failed to load" : ""}`,
+      "data-id": p.id,
+      onClick: (e) => (e.altKey || e.shiftKey ? toggleSide(p.id) : select(p.id)),
+      onContextmenu: (e) => { e.preventDefault(); toggleSide(p.id); },
+    }, icon(p.error ? "alert" : p.meta.icon));
+    if (p.badge) b.append(h("span", { class: "dot" }));
+    return b;
+  }));
+  document.getElementById("splitBtn").setAttribute("aria-pressed", state.side ? "true" : "false");
+}
+
+function layout() {
+  const ids = [...panels.keys()];
+  if (!panels.has(state.main) && ids.length) state.main = sorted()[0].id;
+  if (state.side && (!panels.has(state.side) || state.side === state.main)) state.side = null;
+  for (const p of panels.values()) {
+    const show = p.id === state.main || p.id === state.side;
+    if (show) mountPanel(p);
+    if (!p.view) continue;
+    p.view.hidden = !show;
+    p.view.classList.toggle("side", p.id === state.side);
+    p.view.style.order = p.id === state.main ? 0 : 1;
+  }
+  persist();
+  renderRail();
+}
+
+function select(id) {
+  if (!panels.has(id)) return;
+  const patch = { main: id };
+  if (state.side === id) patch.side = state.main;
+  setState(patch);
+  layout();
+  emit("panel:show", { id });
+}
+function toggleSide(id) {
+  if (id === state.main) return;
+  setState({ side: state.side === id ? null : id });
+  layout();
+  if (state.side) emit("panel:show", { id: state.side });
+}
+
+async function hotSwapPanel(path) {
+  const id = path.replace(/^panels\//, "").replace(/\.js$/, "");
+  const known = panels.get(id);
+  if (!known) return loadPanels();
+  const wasMounted = !!known.inst;
+  unmountPanel(known);
+  await importPanel(known, Date.now());
+  if (wasMounted) mountPanel(known);
+  renderRail(); layout();
+  toast(`${known.meta.title} reloaded`, "info", 1400);
+}
+
+/* ------------------------------------------------------------ top bar */
+
+const $scope = document.getElementById("scope");
+function renderScope() {
+  const s = state.status?.stores || { tenants: {}, users: {} };
+  const tenants = Object.keys(s.tenants || {}), users = Object.keys(s.users || {});
+  if (state.tenant && !tenants.includes(state.tenant)) state.tenant = null;
+  if (state.user && !users.includes(state.user)) state.user = null;
+  $scope.replaceChildren(
+    chip("org", { active: true, icon: "org", title: `org store ${s.org || "—"} (always mounted)`, cls: "static" }),
+    ...tenants.map((t) => chip(t, { active: state.tenant === t, icon: "building", title: `tenant store ${s.tenants[t]}`, onClick: () => { setState({ tenant: state.tenant === t ? null : t }); renderScope(); } })),
+    ...users.map((u) => chip(u, { active: state.user === u, icon: "user", title: `user store ${s.users[u]}`, onClick: () => { setState({ user: state.user === u ? null : u }); renderScope(); } })),
+  );
+}
+
+const $date = document.getElementById("today");
+const $dateReset = document.getElementById("todayReset");
+function renderDate() {
+  const real = state.status?.today || new Date().toISOString().slice(0, 10);
+  $date.value = state.today || real;
+  $date.classList.toggle("past", !!state.today && state.today !== real);
+  $date.title = state.today ? `As of ${state.today} (sessions see this as "today")` : "Today";
+  $dateReset.hidden = !state.today;
+}
+$date.addEventListener("change", () => {
+  const real = state.status?.today || new Date().toISOString().slice(0, 10);
+  setState({ today: !$date.value || $date.value === real ? null : $date.value });
+  renderDate();
+});
+$dateReset.onclick = () => { setState({ today: null }); renderDate(); };
+
+const $cap = document.getElementById("cap");
+const CAPS = [50, 100, 200, 500, 1000, 0];
+function renderCap() {
+  const c = state.max_cost_cents;
+  $cap.replaceChildren(icon("coin"), c ? `$${(c / 100).toFixed(2)}` : "no cap");
+  $cap.classList.toggle("on", !c);
+  $cap.title = c ? `Spend cap per session: $${(c / 100).toFixed(2)} list cost` : "No spend cap";
+}
+$cap.onclick = (e) => {
+  e.stopPropagation();
+  closePops();
+  const pop = h("div", { class: "pop cap-pop" }, h("div", { class: "row-wrap" },
+    CAPS.map((c) => chip(c ? `$${(c / 100).toFixed(c % 100 ? 2 : 0)}` : "none", {
+      active: state.max_cost_cents === c,
+      onClick: () => { setState({ max_cost_cents: c }); renderCap(); closePops(); },
+    }))));
+  $cap.parentElement.append(pop);
+};
+
+const $health = document.getElementById("health");
+async function loadStatus() {
+  try {
+    const s = await api("/api/status");
+    state.status = s;
+    state.ready = !!(s.api_key && s.agent_id && s.environment_id && s.memory_store_id);
+    $health.querySelector(".led").className = `led ${state.ready ? "ok" : s.api_key ? "warn" : "bad"}`;
+    $health.querySelector(".lbl").textContent = state.ready ? "" : s.api_key ? "Setup needed" : "No API key";
+    $health.title = state.ready ? "Connected" : "";
+    emit("status", s);
+  } catch (e) {
+    $health.querySelector(".led").className = "led bad";
+    $health.querySelector(".lbl").textContent = "Server error";
+  }
+  renderScope(); renderDate(); renderCap();
+}
+$health.onclick = async (e) => {
+  e.stopPropagation();
+  closePops();
+  const s = state.status || {};
+  const { routes = [] } = await api("/api/dev/routes").catch(() => ({}));
+  const { api_errors = {} } = await api("/api/dev/panels").catch(() => ({}));
+  const row = (k, v) => [h("dt", {}, k), h("dd", { title: v || "" }, v || "—")];
+  const pop = h("div", { class: "pop" },
+    h("dl", {},
+      row("API key", s.api_key ? "set" : "missing"),
+      row("Agent", s.agent_id), row("Environment", s.environment_id), row("Org store", s.stores?.org || s.memory_store_id),
+      row("Tenants", Object.keys(s.stores?.tenants || {}).join(", ")), row("Users", Object.keys(s.stores?.users || {}).join(", ")),
+      row("Routes", String(routes.length)), row("Server", state.boot),
+      ...Object.entries(api_errors).map(([m, err]) => row(`⚠ api/${m}`, err))),
+    s.console_url ? h("a", { href: s.console_url, target: "_blank", rel: "noopener", style: { display: "inline-block", marginTop: "10px" } }, "Console ↗") : null);
+  $health.append(pop);
+};
+function closePops() { document.querySelectorAll("#top .pop").forEach((p) => p.remove()); }
+document.addEventListener("click", (e) => { if (!e.target.closest(".pop")) closePops(); });
+
+document.getElementById("splitBtn").onclick = () => {
+  if (state.side) setState({ side: null });
+  else setState({ side: sorted().find((p) => p.id !== state.main && p.id === (saved.lastSide || "memory"))?.id || sorted().find((p) => p.id !== state.main)?.id || null });
+  layout();
+};
+document.getElementById("themeBtn").onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
+  try { localStorage.setItem("im.theme", document.documentElement.dataset.theme); } catch {}
+};
+
+/* ------------------------------------------------------------ keyboard */
+
+$rail.addEventListener("keydown", (e) => {
+  const btns = [...$rail.querySelectorAll(".rail-btn")];
+  const i = btns.indexOf(document.activeElement);
+  if (i < 0) return;
+  let j = null;
+  if (e.key === "ArrowDown" || e.key === "ArrowRight") j = (i + 1) % btns.length;
+  else if (e.key === "ArrowUp" || e.key === "ArrowLeft") j = (i - 1 + btns.length) % btns.length;
+  else if (e.key === "Home") j = 0;
+  else if (e.key === "End") j = btns.length - 1;
+  if (j == null) return;
+  e.preventDefault();
+  btns[j].focus();
+  select(btns[j].dataset.id);
+  $rail.querySelector(`[data-id="${btns[j].dataset.id}"]`)?.focus();
+});
+document.addEventListener("keydown", (e) => {
+  if (!e.altKey || e.metaKey || e.ctrlKey) return;
+  const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+  if (n) { const p = sorted()[+n - 1]; if (p) { e.preventDefault(); select(p.id); } }
+  else if (e.code === "Backslash") { e.preventDefault(); document.getElementById("splitBtn").click(); }
+});
+
+/* ------------------------------------------------------------ live reload */
+
+const $reconnect = document.getElementById("reconnect");
+function connectDev() {
+  const es = new EventSource("/api/dev/events");
+  es.onmessage = async (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "hello") {
+      $reconnect.hidden = true;
+      if (state.boot && ev.boot !== state.boot) {
+        state.boot = ev.boot;
+        emit("server:restarted", ev);
+        await loadStatus();
+        await loadPanels().catch(() => {});
+        toast("Server reloaded", "info", 1400);
+      }
+      state.boot = ev.boot;
+    } else if (ev.type === "restart_pending") {
+      $reconnect.hidden = false;
+      $reconnect.replaceChildren(h("span", { class: "led warn" }), "Server reload waits for the running stream");
+    } else if (ev.type === "restarting") {
+      $reconnect.hidden = false;
+      $reconnect.replaceChildren(h("span", { class: "spinner" }), "Server reloading…");
+    } else if (ev.type === "reload") {
+      if (ev.kind === "css") {
+        const link = [...document.querySelectorAll('link[rel="stylesheet"]')].find((l) => new URL(l.href).pathname === "/" + ev.path);
+        if (link) link.href = `/${ev.path}?v=${Date.now()}`;
+        else if (ev.path.startsWith("panels/")) loadPanels().then(() => panels.forEach(ensureCss));
+      } else if (ev.kind === "panel" && !ev.removed) {
+        hotSwapPanel(ev.path);
+      } else {
+        location.reload();
+      }
+    }
+  };
+  es.onerror = () => { $reconnect.hidden = false; $reconnect.replaceChildren(h("span", { class: "spinner" }), "Reconnecting…"); };
+}
+
+/* ------------------------------------------------------------ boot */
+
+window.__shell = { state, panels, emit, on, api };
+(async () => {
+  try { const t = localStorage.getItem("im.theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  await loadStatus();
+  await loadPanels();
+  connectDev();
+  setInterval(loadStatus, 30000);
+})();

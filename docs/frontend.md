@@ -1,0 +1,104 @@
+# Frontend
+
+Local test UI: a stdlib HTTP server plus a vanilla-JS shell that loads one ES module per panel. No build step, no external network.
+
+```bash
+.venv/bin/python frontend/server.py               # http://127.0.0.1:8765, hot reload on
+.venv/bin/python frontend/server.py --port 8771   # test port
+.venv/bin/python frontend/server.py --no-reload
+```
+
+## Hot reload
+
+- **Server**: `server.py` runs as a supervisor that starts the real server as a child. The child polls the mtime of every repo `*.py` file (skipping `.venv`, `__pycache__`, dot-dirs, `outputs`, `snapshots`). On a change it exits with code 3 and the supervisor starts it again. The restart **waits until open NDJSON streams finish**, so a running chat or eval stream is not cut. If the child crashes, for example on a syntax error, the supervisor waits for the next `*.py` change and tries again.
+- **Browser**: `/api/dev/events` is an SSE stream. A change to `*.css` swaps the stylesheet in place. A change to `panels/<id>.js` unmounts that panel and mounts it again from the new module. Any other change under `frontend/` reloads the page. After a server restart, the page reconnects, reloads status and the panel list, and emits `server:restarted`.
+
+## Layout
+
+```
+┌──┬──────────────────────────────────────────────────────────────┐
+│◉ │ Institutional Memory │ (org)(acme)(alice) │ 📅 date │ $2 │ ● │  top bar (shared)
+│💬├──────────────────────────────────┬───────────────────────────┤
+│🧠│                                  │                           │
+│🧹│      main panel                  │   side panel (optional)   │
+│✓ │                                  │                           │
+│  │                                  │                           │
+│▥ │                                  │                           │
+│◐ │                                  │                           │
+└──┴──────────────────────────────────┴───────────────────────────┘
+```
+
+- **Left rail**: one icon tab per panel. Hover shows the title. Arrow keys move between tabs and `⌥1`…`⌥9` jumps to a tab. ⌥-click, shift-click or right-click pins a panel to the side. `⌥\` or ▥ toggles the split. ◐ switches between light and dark.
+- **Top bar**, shared by every panel:
+  - Scope chips: org is always on. Tenant and user chips act as radio buttons and come from `.stores.json`, falling back to `.memory_store_id`.
+  - As-of date: shown in amber when it is not today.
+  - Spend-cap chip.
+  - Health dot: click it to see ids, routes and API modules that failed to load.
+- A panel stays mounted once it has been shown. Switching tabs hides it, so streams keep running.
+
+## Adding an API module
+
+`frontend/api/<name>.py`, picked up on server start (so on every reload):
+
+```python
+from frontend.apikit import ApiError, client, resolve_store, stores
+
+def get_thing(req):            # req.query, req.body, req.params, req.handler, req.method, req.path
+    return {"ok": True}         # dict -> JSON
+
+def run(req):                   # generator -> NDJSON stream, one dict per line
+    yield {"type": "progress", "pct": 10}
+    yield {"type": "done"}
+
+ROUTES = {"GET /api/thing/{id}": get_thing, "POST /api/thing/run": run}
+```
+
+- Errors: raising `ApiError(msg, status)` returns that status. `ValueError` returns 400, `KeyError`/`FileNotFoundError` 404, `PermissionError` 403 and anything else 500. Each error body is `{"error": msg}`. An exception before the first `yield` becomes a normal HTTP error. One raised mid-stream becomes a `{"type": "ui.error"}` line.
+- Modules whose name starts with `_` and modules without `ROUTES` are not routed. Static routes take priority over `{param}` routes. On a duplicate key, the first module in alphabetical order wins and the server logs a warning.
+- `GET /api/dev/routes` lists every route. `GET /api/dev/panels` lists panels and any modules that failed to import.
+
+## Adding a panel
+
+`frontend/panels/<id>.js`. An optional `frontend/panels/<id>.css` is linked automatically and hot-swapped.
+
+```js
+export const meta = { id: "memory", title: "Memory", icon: "brain", order: 20 };   // icon: a name from ui.ICONS
+export function mount(el, ctx) {
+  el.append(ctx.ui.loading());
+  const off = ctx.on("state:tenant", () => refresh());   // auto-removed on unmount
+  return { unmount() { /* clear timers */ } };
+}
+```
+
+`ctx`:
+
+| member | what |
+| --- | --- |
+| `api(path, {body, query, method, signal})` | fetches JSON and throws `Error(msg)` with `.status` when the request fails. Passing a body makes it a POST |
+| `stream(path, body, onEvent, {signal})` | sends a POST and calls `onEvent(obj)` for each NDJSON line. Resolves to the last event |
+| `state` | `{tenant, user, today, max_cost_cents, main, side, status, ready}`. `today` is `null` for the real date. `status` is `/api/status` |
+| `setState(patch)` | updates the shared state and emits `state:<key>` plus `state` with `{changed, state}` |
+| `scopeParams()` | `{tenant, user, today, max_cost_cents}`, ready to spread into a request body or query |
+| `on(evt, fn)` / `emit(evt, data)` | cross-panel bus. Shell events: `status`, `state`, `state:<key>`, `panel:show`, `server:restarted` |
+| `ui` | `/ui.js`. A panel can also `import { badge, gauge } from "/ui.js"` |
+| `visible()`, `show(id)` | checks whether this panel is on screen, or switches the main tab |
+
+Cross-panel conventions: `memory:changed` (after any write), `memory:focus` `{path}` (open a note), `chat:running` (bool).
+
+## Ergonomics guardrails
+
+1. **At most one line of helper text per panel.** No paragraphs, no "this panel lets you…".
+2. **Details on demand.** Use a `title` tooltip for short facts and `ui.drawer()` for long ones (full notes, diffs, logs, JSON).
+3. **Show, don't say.** Use `badge(kind, value)` for status, authority, origin, trust and scope, always with the same colour mapping. Use an icon from `ui.ICONS` in place of a label wherever the icon is clear.
+4. **Numbers are visual.** Budgets and ratios use `gauge`, trends use `sparkline`, supersession chains use `timeline`. Show raw numbers only inside the widget or its tooltip.
+5. **Consistent states.** Use `ui.loading()`, `ui.empty(icon, "short text")` and `ui.errorState(err, retry)` and nothing hand-rolled. Report outcomes with `ui.toast()`.
+6. **Destructive actions** always go through `await ui.confirm(msg, {danger: true})`. Wiping a store must snapshot first: `/api/memories/reset` calls `curator.safety.snapshot`.
+7. **Use the shared top bar.** Never re-implement scope, date or spend-cap pickers inside a panel. Read `ctx.state` and listen to `state:*`.
+8. **No external network.** Write vanilla JS and inline SVG, with no CDNs, fonts or frameworks. Use only design tokens (`var(--accent)`, `--good`, `--warn`, `--bad`, `--info`, `--violet`, `--teal`, `--muted`, `--line`, `--code`) so light and dark both work.
+9. Scope panel CSS under a root class (`.memory …`) so panels don't restyle each other.
+
+## Security
+
+- The API answers only when the `Host` is `127.0.0.1`, `localhost` or `::1`, which guards against DNS rebinding.
+- POST, PUT, PATCH and DELETE requests are refused with 403 when an `Origin` header is present and does not match the server's own origin, which prevents localhost CSRF. A request without `Origin`, such as curl, is allowed.
+- Static serving is limited to `frontend/`. It never serves `*.py`, dotfiles or `__pycache__`.
