@@ -1,0 +1,19 @@
+memory_facts.py
+  s_2a913f5c2b0305::t_b9787d2c78cb8f 487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d384894dfcd19b4f4923c5e06f92bcb6691994e6",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
