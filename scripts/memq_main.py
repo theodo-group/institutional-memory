@@ -18,12 +18,16 @@ def collect(root):
 
 def main():
     ap = argparse.ArgumentParser(description="Read-only SQL over im-facts/1 memory (.md fact blocks)")
-    ap.add_argument("sql", nargs="?")
+    ap.add_argument("args", nargs="*", help="[root] [sql]")
     ap.add_argument("--root", default="/mnt/memory")
     ap.add_argument("--as-of", default=date.today().isoformat())
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
+    rest = list(a.args)
+    if rest and os.path.isdir(rest[0]):
+        a.root = rest.pop(0)
+    a.sql = rest[0] if rest else None
     files = collect(a.root)
     if not files:
         print(f"no .md memory files under {a.root}", file=sys.stderr)

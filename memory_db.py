@@ -26,11 +26,11 @@ PROTOCOL_TEXT = """\
 ## Querying memory with SQL (read-only)
 
 Memory is still the ```fact blocks in the .md files; edit those, never the database. To query or check them with SQL:
-  python3 /mnt/memory/<org-store>/tools/memq.py "SELECT claim, source FROM facts_as_of WHERE subject='people.role.head-of-engineering'" --as-of YYYY-MM-DD
-  python3 .../memq.py --check --as-of YYYY-MM-DD      # parse errors, conflicting/expired active facts, dangling supersession
+  python3 /mnt/session/uploads/tools/memq.py /mnt/memory --as-of YYYY-MM-DD "SELECT claim, source FROM facts_as_of WHERE subject='people.role.head-of-engineering'"
+  python3 /mnt/session/uploads/tools/memq.py /mnt/memory --check --as-of YYYY-MM-DD     # parse errors, conflicting/expired active facts, dangling supersession
 Tables: facts (same columns as the fact block keys, plus path, line), entities, sources, relationships.
 Views: facts_as_of (true on --as-of), fact_history, current_org_chart, stale_facts. Use --as-of = today's date.
-Run --check after writing facts and fix every error before finishing.
+Query before answering, and run --check after writing facts; fix every error before finishing.
 """
 
 

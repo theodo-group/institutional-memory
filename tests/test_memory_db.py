@@ -138,3 +138,15 @@ def test_memq_script(tmp_path):
     assert subprocess.run(py + ["--check", "--as-of", "2026-12-09"], capture_output=True, text=True).returncode == 0
     w = subprocess.run(py + ["DELETE FROM facts"], capture_output=True, text=True)
     assert w.returncode != 0
+
+
+def test_memq_positional_root(tmp_path):
+    import subprocess
+    import build_memq
+    (tmp_path / "memq.py").write_text(build_memq.build())
+    (tmp_path / "m").mkdir()
+    for path, text in memory_db.to_md_store(seed.build_round1()).items():
+        (tmp_path / "m" / path.lstrip("/")).write_text(text)
+    r = subprocess.run([sys.executable, "-I", str(tmp_path / "memq.py"), str(tmp_path / "m"), "--as-of", "2026-01-15",
+                        f"SELECT claim FROM facts_as_of WHERE subject='{HOE}'"], capture_output=True, text=True)
+    assert "Anika" in r.stdout, r.stderr
