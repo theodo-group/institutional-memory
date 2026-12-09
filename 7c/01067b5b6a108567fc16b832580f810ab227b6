@@ -1,0 +1,21 @@
+tests/test_evals_scenarios.py
+  s_2a913f5c2b0305::t_a865b0477f53f5 81-88
+evals/scenarios/adversarial.yaml
+  s_2a913f5c2b0305::t_ffd41d1c0d9af7 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7c01067b5b6a108567fc16b832580f810ab227b6",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
