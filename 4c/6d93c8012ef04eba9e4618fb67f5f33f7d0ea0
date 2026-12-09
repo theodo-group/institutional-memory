@@ -1,0 +1,32 @@
+curator/light.py
+  s_2a913f5c2b0305::t_13bf4a3ad8e86f 11,42-44
+  s_2a913f5c2b0305::t_b02a7d2ea6fef9 3-5,9-10,12-41,45-49,51-97,100-119
+  s_2a913f5c2b0305::t_a9d708d31bbdc8 6,50
+tests/test_curator_phases.py
+  s_2a913f5c2b0305::t_b018acab31b96c 1-277
+curator/rem.py
+  s_2a913f5c2b0305::t_779803a06f346d 3-4,7-51,54-82
+curator/prompts.py
+  s_2a913f5c2b0305::t_7dddefeaef4957 1-67
+curator/deep.py
+  s_2a913f5c2b0305::t_82ec0c141e43d6 3-6,9-330,334-373
+curator/llm.py
+  s_2a913f5c2b0305::t_41956a5c94c6cb 1-61,63-152
+  s_2a913f5c2b0305::t_ebcc03feb82a0b 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c6d93c8012ef04eba9e4618fb67f5f33f7d0ea0",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
