@@ -24,6 +24,21 @@ function timingChip(t) {
   return h("span", { title: detail, class: "timing" }, icon("history"), ` ${f(t.session_created)} / ${f(first)} / ${f(t.total)}`);
 }
 
+const MEM_LABEL = { queued: "memory queued", writing: "remembering", done: "remembered", error: "memory failed", skipped: "nothing to remember" };
+
+function memoryChip(onOpen) {
+  const el = h("button", { class: "memchip queued", type: "button", title: "Background memory phase", onClick: () => onOpen(st) });
+  const st = { status: "queued", writes: 0, log: [], summary: null, error: null, elapsed: null, el };
+  st.render = () => {
+    el.className = `memchip ${st.status}`;
+    const n = st.status === "done" ? ` +${st.writes}` : st.status === "writing" && st.writes ? ` ${st.writes}` : "";
+    const t = st.elapsed != null ? ` · ${st.elapsed.toFixed(0)}s` : "";
+    el.replaceChildren(icon(st.status === "error" ? "alert" : st.status === "done" ? "check" : "brain"), ` ${MEM_LABEL[st.status]}${n}${t}`);
+  };
+  st.render();
+  return st;
+}
+
 function toolPreview(ev) {
   const i = ev.input || {};
   return i.path || i.file_path || i.command || i.pattern || JSON.stringify(i);
@@ -41,7 +56,7 @@ function toolKind(ev) {
 export function mount(el, ctx) {
   const root = h("div", { class: "chat" });
   el.replaceChildren(root);
-  const S = { prefetch: false, info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
+  const S = { prefetch: false, memoryMode: "deferred", following: new Set(), info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
   let disposed = false;
 
   const left = h("div", { class: "col" });
@@ -112,6 +127,9 @@ export function mount(el, ctx) {
         active: S.selDocs.has(name), title: S.info.doc_sets[name].join(", "),
         onClick: () => { S.selDocs.has(name) ? S.selDocs.delete(name) : S.selDocs.add(name); drawDocs(); },
       })),
+      chip("answer first", { icon: "write", active: S.memoryMode === "deferred",
+        title: "On: answer first, write memory in the background (same session). Off: write memory before answering.",
+        onClick: (e) => { S.memoryMode = S.memoryMode === "deferred" ? "inline" : "deferred"; e.currentTarget.classList.toggle("on", S.memoryMode === "deferred"); } }),
       chip("preload", { icon: "brain", active: S.prefetch, title: "Preload relevant memory facts into the first message",
         onClick: (e) => { S.prefetch = !S.prefetch; e.currentTarget.classList.toggle("on", S.prefetch); } }));
     drawDocs();
@@ -127,7 +145,7 @@ export function mount(el, ctx) {
 
   async function send() {
     if (S.running) return;
-    const body = { question: input.value, ...ctx.scopeParams(), doc_sets: [...S.selDocs], memq: true, prefetch: S.prefetch };
+    const body = { question: input.value, ...ctx.scopeParams(), doc_sets: [...S.selDocs], memq: true, prefetch: S.prefetch, memory_mode: S.memoryMode };
     S.running = true;
     ctx.emit("chat:running", true);
     sendBtn.disabled = true;
@@ -183,6 +201,18 @@ export function mount(el, ctx) {
         if (ev.live) ctx.emit("memory:changed", { scope: ev.scope });
       } else if (ev.type === "error" || ev.type === "ui.error") {
         transcript.append(h("div", { class: "msg" }, badge("tone:bad", "error"), " ", ev.message));
+      } else if (ev.type === "queued") {
+        const q = h("div", { class: "thinking", title: (ev.waiting_for || []).join(", ") }, icon("history"), "queued: waiting for the previous answer's memory phase");
+        transcript.append(q);
+        pulse = q;
+      } else if (ev.type === "answer_done") {
+        const u = ev.usage || {};
+        const cost = u.list_cost ? fmtUsd(Number(u.list_cost.amount) / 100) : "-";
+        const mem = ev.memory_pending ? memoryChip(showMemory) : null;
+        transcript.append(h("div", { class: "strip" }, stopBadge(ev.stop_reason), h("span", {}, icon("coin"), ` ${cost}`),
+          h("span", { title: "time to answer" }, icon("history"), ` ${ev.answer_elapsed != null ? ev.answer_elapsed.toFixed(1) : "?"}s`),
+          timingChip(ev.timings), mem?.el, ev.errors?.length ? badge("tone:bad", `${ev.errors.length} errors`) : null));
+        if (mem) followMemory(ev.session_id, mem);
       } else if (ev.type === "final") {
         const u = ev.usage || {};
         const cost = u.list_cost ? fmtUsd(Number(u.list_cost.amount) / 100) : "-";
@@ -204,6 +234,80 @@ export function mount(el, ctx) {
     refreshHistory();
   }
 
+  async function followMemory(sessionId, mem) {
+    if (!sessionId || S.following.has(sessionId)) return;
+    S.following.add(sessionId);
+    const onEv = (ev) => {
+      if (ev.type === "memory_phase") {
+        if (ev.status === "start" || ev.status === "progress") mem.status = "writing";
+        if (ev.writes != null) mem.writes = ev.writes;
+        if (["done", "error", "skipped"].includes(ev.status)) {
+          mem.status = ev.status; mem.elapsed = ev.elapsed ?? null; mem.summary = ev.summary || null; mem.error = ev.error || null;
+          for (const [scope, stats] of Object.entries(ev.store_stats || {})) S.stats[scope] = stats;
+          renderGauges();
+        }
+        if (ev.status === "unknown") mem.status = "error", mem.error = "memory job not found (server restarted?)";
+      } else if (ev.type === "tool_use" && ev.memory_write) {
+        mem.log.push({ name: ev.name, path: String(ev.memory_write) });
+      } else if (ev.type === "store_stats") {
+        S.stats[ev.scope] = ev.stats;
+        renderGauges();
+        if (ev.live) ctx.emit("memory:changed", { scope: ev.scope });
+      } else if (ev.type === "memory_job") {
+        mem.status = ["done", "error", "skipped"].includes(ev.status) ? ev.status : mem.status;
+        mem.writes = ev.writes ?? mem.writes;
+        mem.summary = ev.summary ?? mem.summary;
+        mem.error = ev.error ?? mem.error;
+        if (ev.memory_elapsed != null) mem.elapsed = ev.memory_elapsed;
+        if (ev.write_log?.length) mem.log = ev.write_log;
+      }
+      if (!disposed) mem.render();
+      if (mem.drawerBody) mem.drawerBody.replaceChildren(...memoryDetail(mem));
+    };
+    try {
+      await ctx.stream(`/api/chat/memory-events?session=${encodeURIComponent(sessionId)}`, null, onEv, { method: "GET" });
+    } catch (e) {
+      mem.status = "error"; mem.error = e.message; if (!disposed) mem.render();
+    }
+    S.following.delete(sessionId);
+    if (disposed) return;
+    ctx.emit("memory:changed", {});
+    refreshStats();
+    refreshHistory();
+    if (mem.status === "error") toast(`Memory phase failed: ${mem.error || "unknown error"}. The answer is kept.`, "bad");
+  }
+
+  function memoryDetail(mem) {
+    const rows = mem.log.length ? mem.log.map((w) => h("div", { class: "tool w" }, icon("write"), h("b", {}, w.name), h("span", { class: "p" }, w.path)))
+      : [h("div", { class: "hint" }, mem.status === "writing" || mem.status === "queued" ? "no writes yet" : "no memory writes")];
+    return [
+      h("div", { class: "row" }, h("b", {}, MEM_LABEL[mem.status]), h("span", { class: "hint" }, `${mem.writes} write(s)`),
+        mem.elapsed != null ? h("span", { class: "hint" }, `${mem.elapsed.toFixed(1)}s`) : null),
+      mem.summary ? h("div", { class: "msg" }, mem.summary) : null,
+      mem.error ? h("div", { class: "msg" }, badge("tone:bad", "error"), " ", mem.error) : null,
+      h("div", { class: "col" }, ...rows),
+    ].filter(Boolean);
+  }
+
+  function showMemory(mem) {
+    S.drawer?.close();
+    mem.drawerBody = h("div", { class: "col memdrawer" }, ...memoryDetail(mem));
+    S.drawer = drawer("Memory phase", mem.drawerBody, { onClose: () => { mem.drawerBody = null; } });
+  }
+
+  async function resumeMemory() {
+    try {
+      const { active } = await getJSON("/api/chat/memory-status");
+      for (const job of active || []) {
+        if (!job.session_id || job.status !== "memory" || S.following.has(job.session_id) || !transcript) continue;
+        const mem = memoryChip(showMemory);
+        mem.status = "writing"; mem.writes = job.writes || 0; mem.render();
+        transcript.append(h("div", { class: "strip" }, h("span", { class: "hint", title: job.session_id }, `${job.tenant || "-"}/${job.user || "-"} · ${job.question}`), mem.el));
+        followMemory(job.session_id, mem);
+      }
+    } catch { /* older server */ }
+  }
+
   function showTool(id) {
     const t = S.tools.get(id);
     if (!t) return;
@@ -222,8 +326,10 @@ export function mount(el, ctx) {
     renderGauges();
     refreshHistory();
     if (!S.info.ready) { renderSetup(); return; }
+    S.memoryMode = S.info.default_memory_mode || S.memoryMode;
     renderComposer();
     refreshStats();
+    resumeMemory();
   }
 
   ctx.on("state:tenant", refreshStats);

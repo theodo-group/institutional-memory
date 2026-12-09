@@ -22,3 +22,12 @@
 @media(max-width:900px){.chat{grid-template-columns:1fr}}
 .chat .thinking{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px;animation:chat-pulse 1.2s ease-in-out infinite}
 @keyframes chat-pulse{50%{opacity:.35}}
+.chat .memchip{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:1px 8px;background:var(--bg);color:var(--ink2);font:12px var(--sans);cursor:pointer}
+.chat .memchip.queued{color:var(--muted)}
+.chat .memchip.writing{border-color:var(--accent);color:var(--accent);animation:chat-pulse 1.2s ease-in-out infinite}
+.chat .memchip.done{border-color:var(--good);color:var(--good);background:var(--good-soft)}
+.chat .memchip.error{border-color:var(--bad);color:var(--bad)}
+.chat .memchip.skipped{color:var(--muted)}
+.memdrawer .tool{display:flex;gap:6px;align-items:center;font:12px var(--mono);padding:2px 8px;border-left:3px solid var(--good);background:var(--good-soft);border-radius:6px}
+.memdrawer .tool .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.memdrawer .msg{white-space:pre-wrap;padding:8px 10px;border-radius:8px;background:var(--bg)}
