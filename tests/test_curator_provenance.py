@@ -108,3 +108,15 @@ def test_trusted_new_subject_promoted():
     p.fact.subject = "pol.other"
     promotable, staged = filter_promotable([p], existing(), TODAY)
     assert promotable == [p] and not staged
+
+
+def test_real_proposal_roundtrip():
+    from curator.staging import Proposal
+    from memory_facts import render_fact
+
+    block = render_fact(mk("Pairing is back.", "user@2026-12-09", "user", "2026-12-09").fact)
+    p = Proposal(op="add", fact_blocks=[block])
+    promotable, staged = filter_promotable([p], existing(), TODAY)
+    assert staged == [p] and "untrusted-origin" in p.flags and p.fact.origin == "user"
+    noop = Proposal(op="add", body="x")
+    assert filter_promotable([noop], existing(), TODAY)[0] == [noop]

@@ -52,6 +52,8 @@ def _fact(proposal: Any) -> Fact:
 
 def tag(proposal: Any, evidence: Evidence | None = None, verified: bool = False) -> Any:
     fact = _fact(proposal)
+    if fact is None:
+        return proposal
     ev = evidence or Evidence()
     source = ev.source or fact.source
     origin = fact.origin or infer_origin(source, ev.kind)
@@ -90,6 +92,9 @@ def filter_promotable(
     staged: list[Any] = []
     for p in proposals:
         fact = _fact(p)
+        if fact is None:
+            promotable.append(p)
+            continue
         if fact.origin is None or fact.trust is None:
             tag(p)
         flags = _flags(p)
@@ -107,6 +112,8 @@ def filter_promotable(
 
 def adjudicate(proposal: Any, existing: Iterable[Fact], today: date | None = None) -> Decision:
     fact = _fact(proposal)
+    if fact is None:
+        return Decision(True, "no fact payload")
     if fact.origin is None or fact.trust is None:
         tag(proposal)
     if fact.origin != "doc":
