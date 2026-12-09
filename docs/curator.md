@@ -71,7 +71,8 @@ Status lifecycle: `staged` -> `accepted` (the gates pass) -> `applied` (written)
 4. **Provenance gate.** `supersede` must pass `curator.provenance.adjudicate`: doc origin, trust above low, authority at least that of the old fact, and a newer date. An `add` that contradicts an active fact is refused and has to be proposed as a supersede.
 5. **Human review for risky ops in auto mode.** LLM-proposed `retract`, non-deterministic `merge` and advisory usage `promote` stay `staged` with the `needs-review` flag.
 6. **Recoverable.** Before writing, `curator.safety.snapshot` saves the whole store locally under `snapshots/<store_id>/`. `curator.safety.restore` rolls back to it. Writes use a `content_sha256` precondition, so a concurrent agent write makes the deep pass fail instead of overwriting it.
-7. **Auditable.** Each run leaves its proposals with their final status and reason, plus `/runs/<run_id>/apply-report.md` (applied, fallback, rejected, skipped, writes, fact count and validator errors before and after), in the staging store.
+7. **No self-approval.** In auto mode the deep pass resets every `accepted` status in staging back to `staged`, so its own gates decide. Light and REM both have the staging store `read_write`, so REM could edit light proposals. Manual mode trusts whatever status is in staging, so a human should review the files before running `--deep-only`.
+8. **Auditable.** Each run leaves its proposals with their final status and reason, plus `/runs/<run_id>/apply-report.md` (applied, fallback, rejected, skipped, writes, fact count and validator errors before and after), in the staging store.
 
 ## Tests
 
