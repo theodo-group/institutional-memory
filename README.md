@@ -25,6 +25,19 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 
 That's it. No infrastructure to spin up. Managed Agents handles the runtime.
 
+### Local test UI
+
+A browser UI for chatting with the agent while you watch its memory store change live:
+
+```bash
+.venv/bin/python frontend/server.py     # then open http://127.0.0.1:8765
+```
+
+It reads `ANTHROPIC_API_KEY` from the environment or from `.env` at the repo root, and can run the
+`create_agent.py` setup for you if the ID files are missing. The three demo steps replay session 1
+(round1 docs), session 2 (round2 docs) and then a docs-free session that answers from memory alone.
+Notes light up while the agent reads or writes them, and an updated note opens on what changed.
+
 ## Pick a scenario card
 
 Four cards in [`scenario-cards.md`](./scenario-cards.md). Each is a persona that benefits from memory across sessions. Pick one.
