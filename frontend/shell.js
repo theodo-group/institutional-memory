@@ -49,6 +49,20 @@ function setState(patch) {
 
 /* ------------------------------------------------------------ http */
 
+// WARNING: global fetch wrapper. Idempotent GETs that fail at the network level are retried
+// for ~6 s so panels ride out a hot-reload server restart without showing "Failed to fetch".
+const rawFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const verb = (init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
+  for (let attempt = 0; ; attempt++) {
+    try { return await rawFetch(input, init); }
+    catch (e) {
+      if (verb !== "GET" || init.signal?.aborted || e.name === "AbortError" || attempt >= 12) throw e;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+};
+
 async function api(path, opts = {}) {
   const { body, query, method, signal } = opts;
   let url = path;
