@@ -184,3 +184,12 @@ def test_guard_allows_trust_change_but_not_origin_or_trust_removal():
     assert not guard(b, no_trust, TODAY).ok
     new_origin = {"/facts.md": b["/facts.md"].replace("origin: doc", "origin: user")}
     assert not guard(b, new_origin, TODAY).ok
+
+
+def test_restore_refuses_snapshot_of_another_store(tmp_path):
+    client, _ = fake_client({"/a.md": "x"})
+    path = snapshot(client, "store1", "t", root=tmp_path)
+    with pytest.raises(ValueError):
+        restore(client, "store2", path, dry_run=True)
+    with pytest.raises(ValueError):
+        restore(client, "store2", path, dry_run=False)

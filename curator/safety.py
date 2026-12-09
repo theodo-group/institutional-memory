@@ -178,7 +178,12 @@ def snapshot(client: Any, store_id: str, label: str, root: Path | None = None) -
 def restore(client: Any, store_id: str, snapshot_path: str | Path, dry_run: bool = True) -> dict[str, list[str]]:
     from session_runner import fetch_store
 
-    target = json.loads(Path(snapshot_path).read_text())["files"]
+    payload = json.loads(Path(snapshot_path).read_text())
+    # WARNING: restoring another store's snapshot would copy one scope's facts into another
+    # (e.g. org or tenant A into tenant B) and delete that store's own files.
+    if payload.get("store_id") != store_id:
+        raise ValueError(f"snapshot belongs to store {payload.get('store_id')!r}, refusing to restore it into {store_id!r}")
+    target = payload["files"]
     current = fetch_store(client, store_id)
     plan = {
         "create": sorted(set(target) - set(current)),
