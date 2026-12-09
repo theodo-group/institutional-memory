@@ -170,7 +170,9 @@ ANSWERING = """\
 - Be concise.
 """
 
-SYSTEM_PROMPT = "\n".join([ROLE, MEMORY_SCHEMA, MEMORY_PROTOCOL, ANSWERING])
+MEMORY_QUERY = ""
+
+SYSTEM_PROMPT = "\n".join(part for part in [ROLE, MEMORY_SCHEMA, MEMORY_PROTOCOL, MEMORY_QUERY, ANSWERING] if part)
 
 
 def today_line(today: str) -> str:
