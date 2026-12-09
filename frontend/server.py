@@ -268,6 +268,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, data: bytes, ctype: str, extra: dict | None = None) -> None:
         self.send_response(status)
+        if getattr(self, "_unread_body", False):
+            # WARNING: never keep a connection alive with an unread request body on it. The body of a
+            # refused cross-origin POST would be parsed as a new request that has no Origin header,
+            # which walks straight through the CSRF guard.
+            self.close_connection = True
+            self.send_header("Connection", "close")
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
@@ -297,12 +303,16 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
             return {}
-        data = json.loads(self.rfile.read(length) or b"{}")
+        raw = self.rfile.read(length)
+        self._unread_body = "Transfer-Encoding" in self.headers
+        data = json.loads(raw or b"{}")
         return data if isinstance(data, dict) else {"_": data}
 
     def _handle(self, method: str) -> None:
         url = urlparse(self.path)
         path = url.path
+        self._unread_body = bool(self.headers.get("Content-Length", "0").strip() not in ("", "0")
+                                 or "Transfer-Encoding" in self.headers)
         if not path.startswith("/api/"):
             if method in ("GET", "HEAD"):
                 return self._static(path)

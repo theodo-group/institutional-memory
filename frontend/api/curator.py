@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from datetime import date, datetime, timezone
@@ -118,6 +119,8 @@ def list_snapshots(store_id: str | None = None, root: Path | None = None) -> lis
     out = []
     if not base.exists():
         return out
+    if store_id and not re.fullmatch(r"[A-Za-z0-9_-]+", store_id):
+        raise ValueError("invalid store_id")
     dirs = [base / store_id] if store_id else [d for d in sorted(base.iterdir()) if d.is_dir()]
     for d in dirs:
         for f in sorted(d.glob("*.json"), reverse=True):
