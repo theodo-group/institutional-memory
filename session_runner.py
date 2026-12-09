@@ -294,6 +294,22 @@ def _is_memory_write(name: str, inp: dict[str, Any]) -> str | None:
     return None
 
 
+TOOL_OUTPUT_MAX_CHARS = 4000
+
+
+def _tool_result_text(content: Any, limit: int = TOOL_OUTPUT_MAX_CHARS) -> str:
+    parts = []
+    for block in content or []:
+        if getattr(block, "type", None) == "text":
+            parts.append(getattr(block, "text", "") or "")
+        else:
+            parts.append(f"[{getattr(block, 'type', 'block')}]")
+    text = "\n".join(parts)
+    if len(text) > limit:
+        text = text[:limit] + f"\n...[truncated {len(text) - limit} chars]"
+    return text
+
+
 def _usage_dict(usage: Any) -> dict[str, Any] | None:
     if usage is None:
         return None
@@ -443,6 +459,7 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     memory_writes: list[dict[str, Any]] = []
     stop_reason = None
     session_errors: list[str] = []
+    tool_by_id: dict[Any, dict[str, Any]] = {}
     log("\nAgent working...\n")
     with client.beta.sessions.events.stream(session.id) as stream:
         client.beta.sessions.events.send(
@@ -458,7 +475,8 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
             elif event.type == "agent.tool_use":
                 name = getattr(event, "name", "?")
                 inp = dict(getattr(event, "input", {}) or {})
-                tool_events.append({"name": name, "input": inp})
+                tool_events.append({"id": getattr(event, "id", None), "name": name, "input": inp})
+                tool_by_id[getattr(event, "id", None)] = tool_events[-1]
                 target = inp.get("path") or inp.get("file_path") or inp.get("command") or ""
                 written = _is_memory_write(name, inp)
                 if written:
@@ -467,6 +485,11 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                     log(f"\n  [{name}  {str(target)[:160]}]")
                 else:
                     log(f"\n  [{name}]")
+            elif event.type == "agent.tool_result":
+                entry = tool_by_id.get(getattr(event, "tool_use_id", None))
+                if entry is not None:
+                    entry["output"] = _tool_result_text(getattr(event, "content", None))
+                    entry["is_error"] = bool(getattr(event, "is_error", False))
             elif event.type == "session.error":
                 session_errors.append(str(getattr(event, "error", event)))
                 log(f"\n  [session.error {session_errors[-1]}]")

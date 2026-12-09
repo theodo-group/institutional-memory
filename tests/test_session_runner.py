@@ -94,3 +94,27 @@ def test_over_budget_flag_covers_per_file_limit(capsys):
     assert stats["over_budget"]
     sr.print_store_report({"user:alice": stats})
     assert "OVER BUDGET" in capsys.readouterr().out
+
+
+def test_tool_results_are_attached_to_matching_tool_use_and_truncated():
+    long_output = "x" * (sr.TOOL_OUTPUT_MAX_CHARS + 50)
+    events = [
+        NS(type="agent.tool_use", id="tu_1", name="bash", input={"command": "python3 memq.py 'SELECT 1'"}),
+        NS(type="agent.tool_use", id="tu_2", name="read", input={"file_path": "/mnt/memory/org/INDEX.md"}),
+        NS(type="agent.tool_result", tool_use_id="tu_2", is_error=False,
+           content=[NS(type="text", text="schema: im-facts/1")]),
+        NS(type="agent.tool_result", tool_use_id="tu_1", is_error=True,
+           content=[NS(type="text", text=long_output)]),
+        NS(type="agent.tool_result", tool_use_id="tu_unknown", content=[NS(type="text", text="ignored")]),
+        NS(type="agent.tool_use", id="tu_3", name="grep", input={"pattern": "x"}),
+        NS(type="session.status_idle", stop_reason=NS(type="end_turn")),
+    ]
+    _, result = _run(events)
+    by_id = {e["id"]: e for e in result.tool_events}
+    assert by_id["tu_2"]["output"] == "schema: im-facts/1"
+    assert by_id["tu_2"]["is_error"] is False
+    assert by_id["tu_1"]["is_error"] is True
+    assert by_id["tu_1"]["output"].startswith("x" * sr.TOOL_OUTPUT_MAX_CHARS)
+    assert "[truncated 50 chars]" in by_id["tu_1"]["output"]
+    assert "output" not in by_id["tu_3"]
+    assert [e["name"] for e in result.tool_events] == ["bash", "read", "grep"]
