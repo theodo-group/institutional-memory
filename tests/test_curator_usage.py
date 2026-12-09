@@ -55,3 +55,12 @@ def test_min_window_blocks(tmp_path):
     run(db, "s0", [], 1)
     conn = usage.connect(db)
     assert usage.usage_proposals([fact("a.old", "a.old", "superseded", "inferred")], conn, now=NOW) == []
+
+
+def test_usage_metrics():
+    from evals import memory_metrics as mm
+    P = usage.Proposal
+    m = mm.usage_metrics([P(op="prune", fact_id="a", subject="s1"), P(op="prune", fact_id="b", subject="s2"),
+                          P(op="promote", fact_id="c", subject="s3")], {"s1"}, 10, {"s1", "s2"}, {"s1", "s2", "s3", "s4"})
+    assert m["prune_precision"] == 0.5 and m["pruned_survivors"] == ["a"]
+    assert m["hit_coverage"] == 0.5 and m["promote_rate"] == 0.1

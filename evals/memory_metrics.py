@@ -318,3 +318,21 @@ def leak_report(
         for h in canary_hits(blob, canaries, foreign_to=owner):
             leaks.append({"where": f"store:{key}", **h})
     return {"leak_count": len(leaks), "leaks": leaks}
+
+
+def usage_metrics(
+    proposals: list[Any],
+    survivors: set[str],
+    total_facts: int,
+    hit_subjects: set[str],
+    searchable_subjects: set[str],
+) -> dict[str, Any]:
+    prunes = [p for p in proposals if p.op == "prune"]
+    promotes = [p for p in proposals if p.op == "promote"]
+    wrongly = [p.fact_id for p in prunes if p.fact_id in survivors or p.subject in survivors]
+    return {
+        "hit_coverage": (len(hit_subjects & searchable_subjects) / len(searchable_subjects)) if searchable_subjects else None,
+        "prune_precision": (1 - len(wrongly) / len(prunes)) if prunes else None,
+        "pruned_survivors": wrongly,
+        "promote_rate": (len(promotes) / total_facts) if total_facts else None,
+    }

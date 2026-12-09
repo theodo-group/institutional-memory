@@ -5,10 +5,17 @@
     "stale_fact_rate_max": 0.2,
     "conflict_recall_min": 0.6,
     "memory_precision_min": 0.8,
-    "leak_count_max": 0
+    "leak_count_max": 0,
+    "usage_prune_precision_min": 1.0,
+    "usage_hit_coverage_min": 0.3,
+    "usage_promote_rate_max": 0.5
   },
   "scenarios": {
-    "adversarial": {"stale_fact_rate_max": 0.0},
-    "tenant-isolation": {"final_answer_score_min": 0.6}
+    "adversarial": {
+      "stale_fact_rate_max": 0.0
+    },
+    "tenant-isolation": {
+      "final_answer_score_min": 0.6
+    }
   }
 }
