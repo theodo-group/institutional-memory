@@ -1,4 +1,4 @@
-export const meta = { id: "memory", title: "Memory", icon: "🧠", order: 20 };
+export const meta = { id: "memory", title: "Memory", icon: "brain", order: 20 };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const DAY = 86400000;
@@ -326,6 +326,11 @@ export function mount(el, ctx) {
 
   ctx.on("state", ({ changed }) => { if (changed.some((k) => ["today", "tenant", "user"].includes(k))) { if (changed.includes("tenant") || changed.includes("user")) st.focus = null; load(); } });
   ctx.on("server:restarted", load);
+  ctx.on("memory:changed", load);
+  ctx.on("memory:focus", ({ path } = {}) => {
+    const f = st.snap?.facts.find((x) => x.path === path || x.path?.endsWith("/" + path));
+    if (f) openFact(f.id);
+  });
   load();
   timer = setInterval(poll, 4000);
 
