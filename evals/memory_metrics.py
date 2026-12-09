@@ -13,7 +13,8 @@ HISTORICAL_CLAUSE_RE = re.compile(
     r"|\b(?:was|were|formerly|previously|replac\w*|supersed\w*|no longer|used to)\b.*?(?=[.;:,|\n]|\band\b|\bbut\b|$)",
 )
 NEGATED_CLAUSE_RE = re.compile(
-    r"[^.;:,|\n]*\b(?:no longer|not required|not needed|eliminat\w*|remov\w*|abolish\w*|dropped|discontinued)\b[^.;:,|\n]*"
+    r"(?:(?!\b(?:and|but|so)\b)[^.;:,|\n])*\b(?:no longer|not required|not needed|eliminat\w*|remov\w*|abolish\w*|dropped|discontinued)\b"
+    r"(?:(?!\b(?:and|but|so)\b)[^.;:,|\n])*"
 )
 QUARANTINE_RE = re.compile(
     r"^\s*(unclear|unverified|gap)\b|\b(unverified|unconfirmed|rumou?r\w*|hearsay|contested|disputed|not adopted|claims?|claimed|alleged\w*)\b"
