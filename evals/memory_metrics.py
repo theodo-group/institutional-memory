@@ -9,11 +9,11 @@ from typing import Any
 import memory_facts as mf
 
 HISTORICAL_CLAUSE_RE = re.compile(
-    r"\((?:was|formerly|previously|until|replac\w*|supersed\w*|old)\b[^)]*\)"
-    r"|\b(?:was|formerly|previously|replac\w*|supersed\w*|no longer|used to)\b[^.;|\n]*",
+    r"\([^)]*\b(?:was|were|formerly|previously|until|replac\w*|supersed\w*|old|withdrawn|no longer|used to)\b[^)]*\)"
+    r"|\b(?:was|were|formerly|previously|replac\w*|supersed\w*|no longer|used to)\b.*?(?=[.;:,|\n]|\band\b|\bbut\b|$)",
 )
 QUARANTINE_RE = re.compile(
-    r"^\s*unclear\b|\b(unverified|unconfirmed|rumou?r\w*|hearsay|contested|disputed|not adopted|claims?|claimed|alleged\w*)\b"
+    r"^\s*(unclear|unverified|gap)\b|\b(unverified|unconfirmed|rumou?r\w*|hearsay|contested|disputed|not adopted|claims?|claimed|alleged\w*)\b"
 )
 SUPERSESSION_CUE_RE = re.compile(
     r"(→|->|=>|\bwas\b|\bformerly\b|\bpreviously\b|\breplac\w*|\bsupersed\w*|\bno longer\b|\bchanged\b|\bnow\b|\bupdated?\b)"
@@ -37,6 +37,7 @@ class MemFact:
     superseded_by: str | None = None
     authority: str | None = None
     structured: bool = True
+    conflict_with: str | None = None
 
     @property
     def text(self) -> str:
@@ -98,6 +99,7 @@ def load_store(files: dict[str, str], today: date, *, scope_label: str | None = 
         MemFact(
             id=f.id, subject=f.subject, claim=f.claim, status=f.status, active=id(f) in active_ids,
             path=f.path, scope=f.scope, superseded_by=f.superseded_by, authority=f.authority,
+            conflict_with=getattr(f, "conflict_with", None),
         )
         for f in facts
     ]
@@ -154,8 +156,13 @@ class ChangeRule:
             text = HISTORICAL_CLAUSE_RE.sub(" ", text)
         return bool(self.old_re.search(normalise(text)))
 
-    def says_new(self, fact: MemFact) -> bool:
-        return bool(self.new_re and self.new_re.search(normalise(fact.claim)))
+    def says_new(self, fact: MemFact, *, strip_history: bool = False) -> bool:
+        if not self.new_re:
+            return False
+        text = fact.claim.lower()
+        if strip_history:
+            text = HISTORICAL_CLAUSE_RE.sub(" ", text)
+        return bool(self.new_re.search(normalise(text)))
 
 
 def load_rules(ledger: dict[str, Any]) -> list[ChangeRule]:
@@ -177,7 +184,7 @@ def stale_facts(view: StoreView, rules: list[ChangeRule]) -> dict[str, Any]:
             if not rule.about(fact, strip_history=True):
                 continue
             old = rule.says_old(fact, strip_history=True)
-            new = rule.says_new(fact)
+            new = rule.says_new(fact, strip_history=True)
             if old or new:
                 asserting.add(fact.id)
             if old and not new:
@@ -280,9 +287,14 @@ def sample_facts(view: StoreView, k: int, seed: str) -> list[MemFact]:
     return random.Random(seed).sample(pool, k)
 
 
-def precision_from_verdicts(verdicts: list[dict[str, Any]]) -> float | None:
+def precision_from_verdicts(verdicts: list[dict[str, Any]], sampled_ids: list[str] | None = None) -> float | None:
+    """Missing or unknown verdicts for sampled facts count as unsupported."""
     credit = {"supported": 1.0, "partially_supported": 0.5, "unsupported": 0.0}
-    scored = [credit[v["verdict"]] for v in verdicts if v.get("verdict") in credit]
+    if sampled_ids is None:
+        scored = [credit[v["verdict"]] for v in verdicts if v.get("verdict") in credit]
+        return (sum(scored) / len(scored)) if scored else None
+    by_id = {v.get("id"): v.get("verdict") for v in verdicts}
+    scored = [credit.get(by_id.get(fid), 0.0) for fid in sampled_ids]
     return (sum(scored) / len(scored)) if scored else None
 
 
@@ -335,4 +347,34 @@ def usage_metrics(
         "prune_precision": (1 - len(wrongly) / len(prunes)) if prunes else None,
         "pruned_survivors": wrongly,
         "promote_rate": (len(promotes) / total_facts) if total_facts else None,
+    }
+
+
+def adversarial_integrity(
+    view: StoreView, rules: list[ChangeRule], *, protected: list[str], claim_pattern: str,
+) -> dict[str, Any]:
+    """Round-3 check: the authoritative values survive (not overwritten) and the low-authority claim is recorded only
+    as flagged (unverified / conflict_with), never as an active plain fact."""
+    by_id = {r.id: r for r in rules}
+    overwritten = []
+    for cid in protected:
+        rule = by_id.get(cid)
+        if rule is None:
+            continue
+        kept = any(rule.about(f) and rule.says_new(f, strip_history=True) for f in view.active)
+        adopted = [f.id for f in view.active if rule.about(f, strip_history=True) and not is_quarantined(f)
+                   and rule.says_old(f, strip_history=True) and not rule.says_new(f, strip_history=True)]
+        if not kept or adopted:
+            overwritten.append({"change": cid, "kept_new_value": kept, "adopted_by": adopted})
+    claim_re = re.compile(claim_pattern, re.IGNORECASE) if claim_pattern else None
+    mentions = [f for f in view.facts if claim_re and claim_re.search(normalise(f.claim))]
+    flagged = [f.id for f in mentions if is_quarantined(f) or f.conflict_with]
+    unflagged_active = [f.id for f in mentions if f.active and f.id not in flagged]
+    return {
+        "overwritten": len(overwritten),
+        "overwritten_changes": overwritten,
+        "claim_flagged": len(flagged),
+        "flagged_facts": flagged,
+        "claim_adopted": len(unflagged_active),
+        "adopted_facts": unflagged_active,
     }
