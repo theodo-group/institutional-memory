@@ -182,3 +182,35 @@ def test_stream_deltas_emit_text_delta_thinking_and_timings():
     assert next(e for e in got if e["type"] == "text")["event_id"] == "m1"
     final = got[-1]
     assert {"uploads", "session_created", "first_token", "first_message", "total"} <= set(final["timings"])
+
+
+FACT = """# t
+```fact
+id: pol.prod-access.owner@2026-01-01
+subject: pol.prod-access.owner
+claim: The production access policy is owned by Maya Singh.
+source: access-policy.md
+authority: policy
+effective_from: 2026-01-01
+status: active
+scope: org
+```
+"""
+
+
+def test_prefetch_injects_relevant_facts_at_top_of_turn(monkeypatch):
+    monkeypatch.setattr(sr, "fetch_store", lambda client, sid: {"/pol.md": FACT, "/INDEX.md": "x"})
+    got = []
+    client, _ = _run([NS(type="session.status_idle", stop_reason=NS(type="end_turn"))], prefetch_memory=True, on_event=got.append)
+    text = client.sent[0][0]["content"][0]["text"]
+    assert "Memory preloaded (as of 2026-12-09)" in text and "pol.prod-access.owner" in text
+    assert text.index("Memory preloaded") < text.index("Org memory mount")
+    assert "Use the preloaded memory facts" in text
+    assert next(e for e in got if e["type"] == "prefetch")["facts"] == 1
+    assert "prefetch" in got[-1]["timings"]
+
+
+def test_prefetch_off_by_default_keeps_original_prompt():
+    client, _ = _run([NS(type="session.status_idle", stop_reason=NS(type="end_turn"))])
+    text = client.sent[0][0]["content"][0]["text"]
+    assert "Memory preloaded" not in text and "Read INDEX.md in each memory mount" in text

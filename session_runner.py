@@ -382,7 +382,7 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 report_stores: bool = True, mount_memq: bool = True,
                 usage_log: str | bool | None = None,
                 on_event: Callable[[dict[str, Any]], None] | None = None,
-                stream_deltas: bool = False) -> SessionResult:
+                stream_deltas: bool = False, prefetch_memory: bool = False) -> SessionResult:
     if isinstance(today, str):
         today = date.fromisoformat(today)
     today = today or date.today()
@@ -406,6 +406,16 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
 
     docs: list[dict[str, str]] = []
     tools: list[dict[str, str]] = []
+    prefetch_pool: ThreadPoolExecutor | None = None
+    prefetch_futures: dict[str, Any] = {}
+    if prefetch_memory:
+        prefetch_pool = ThreadPoolExecutor(max_workers=3)
+        wanted = {"org": stores["org"]}
+        if tenant_id is not None and tenant_id in stores.get("tenants", {}):
+            wanted["tenant"] = stores["tenants"][tenant_id]
+        if user_id is not None and user_id in stores.get("users", {}):
+            wanted["user"] = stores["users"][user_id]
+        prefetch_futures = {scope: prefetch_pool.submit(fetch_store, client, sid) for scope, sid in wanted.items()}
     if paths:
         log("Uploading docs (Files API, content-hash cache)...")
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -464,7 +474,22 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     scoped_lines = [f"- {scope} memory ({r['access']}): {mounts.get(scope, '?')}"
                     for scope, r in scoped if scope != "org"]
     doc_lines = [f"- {d['mount_path']}" for d in docs]
-    steps = ["1. Read INDEX.md in each memory mount, then only the memory files relevant to the question."]
+    prefetch_text = None
+    if prefetch_pool is not None:
+        import memory_prefetch
+        try:
+            files_by_scope = {scope: fut.result() for scope, fut in prefetch_futures.items()}
+            picked, total = memory_prefetch.select_facts(files_by_scope, question, today)
+            prefetch_text = memory_prefetch.render_prefetch(picked, total, today)
+            emit(type="prefetch", facts=len(picked), total=total, chars=len(prefetch_text))
+        except Exception as exc:
+            log(f"  (prefetch failed: {exc})")
+        finally:
+            prefetch_pool.shutdown(wait=False)
+        mark("prefetch")
+    steps = (["1. Use the preloaded memory facts below; open memory files only for detail you need or before writing "
+              "(then read the target file and INDEX.md first)."] if prefetch_text
+             else ["1. Read INDEX.md in each memory mount, then only the memory files relevant to the question."])
     if docs:
         steps.append("2. Read the documents relevant to the question. Where they contradict memory, "
                      "apply the supersession rules from the system prompt and UPDATE memory "
@@ -473,7 +498,10 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     if org_access == "read_write" or tenant_id or user_id:
         steps.append(f"{len(steps) + 1}. Before finishing, save what is worth remembering to the right "
                      "scope, keep INDEX.md current, and stay within each store's budget.")
-    sections = ["Please:\n" + "\n".join(steps), "Org memory mount:\n" + "\n".join(org_lines)]
+    sections = ["Please:\n" + "\n".join(steps)]
+    if prefetch_text:
+        sections.append(prefetch_text)
+    sections.append("Org memory mount:\n" + "\n".join(org_lines))
     if doc_lines:
         sections.append("Documents for this session (read-only files; open only what you need):\n"
                         + "\n".join(doc_lines))
