@@ -1,0 +1,25 @@
+evals/prompt_candidate.py
+  s_2a913f5c2b0305::t_b00fec5c17a397 19
+prompts.py
+  s_2a913f5c2b0305::t_b00fec5c17a397 208-221,227
+evals/run.py
+  s_2a913f5c2b0305::t_bac544be928fe6 36,46,64,114-115,180,219
+evals/report.py
+  s_2a913f5c2b0305::t_804a4a4b76ff7e 109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff1f40c2eb6a6d1facf7a57a8d71b6887241e2b0",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
