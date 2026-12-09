@@ -150,3 +150,40 @@ def test_memq_positional_root(tmp_path):
     r = subprocess.run([sys.executable, "-I", str(tmp_path / "memq.py"), str(tmp_path / "m"), "--as-of", "2026-01-15",
                         f"SELECT claim FROM facts_as_of WHERE subject='{HOE}'"], capture_output=True, text=True)
     assert "Anika" in r.stdout, r.stderr
+
+
+BROKEN_STORE = """
+```fact
+id: people.x.availability@2026-05-15
+subject: people.x.availability
+claim: X is on leave, ask in
+  #sre-access-requests on Slack.
+source: a.md
+authority: directory
+effective_from: 2026-05-15
+valid_until: 2026-05-15
+observed_at: 2026-12-09
+status: superseded
+superseded_by: people.x.availability@2026-05-15
+entity: person:x
+predicate: holds-role
+object_ref: role:y
+conflict_with: nope@2026-01-01
+```
+"""
+
+
+def test_load_tolerates_facts_that_break_schema_checks():
+    conn = memory_db.load({"/people.md": BROKEN_STORE}, "2026-12-09")
+    assert conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0] == 1
+    kinds = {(i.kind, i.severity) for i in memory_db.integrity_report(conn, "2026-12-09")}
+    assert ("self_supersession", "error") in kinds
+    assert ("dangling_conflict_with", "warning") in kinds
+    assert not any(k == "dangling_supersession" for k, _ in kinds)
+
+
+def test_dangling_superseded_by_is_still_an_error():
+    text = BROKEN_STORE.replace("superseded_by: people.x.availability@2026-05-15", "superseded_by: gone@2026-06-01")
+    conn = memory_db.load({"/people.md": text}, "2026-12-09")
+    kinds = {(i.kind, i.severity) for i in memory_db.integrity_report(conn, "2026-12-09")}
+    assert ("dangling_supersession", "error") in kinds

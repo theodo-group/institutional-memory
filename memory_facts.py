@@ -147,11 +147,13 @@ def _parse_block(block: _Block, errors: list[ParseError]) -> Fact | None:
     last_key: str | None = None
     for lineno, raw in block.lines:
         stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
+        if not stripped:
             continue
         if raw[:1] in (" ", "\t") and last_key is not None:
             first, prev = values[last_key]
             values[last_key] = (first, f"{prev} {stripped}".strip())
+            continue
+        if stripped.startswith("#"):
             continue
         m = KV_RE.match(stripped)
         if not m:

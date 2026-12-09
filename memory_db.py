@@ -125,10 +125,19 @@ def conflicting_active(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, sqli
 
 def integrity_report(conn: sqlite3.Connection, as_of: date | str) -> list[Issue]:
     issues: list[Issue] = []
-    for table, rowid, parent, _ in conn.execute("PRAGMA foreign_key_check").fetchall():
+    fk_cols: dict[str, dict[int, str]] = {}
+    for table, rowid, parent, fkid in conn.execute("PRAGMA foreign_key_check").fetchall():
         r = conn.execute(f"SELECT id FROM {table} WHERE rowid=?", (rowid,)).fetchone()
-        kind = "dangling_supersession" if table == "facts" and parent == "facts" else "fk_violation"
-        issues.append(Issue(kind, "error", r["id"] if r else None, f"{table}.{r['id'] if r else rowid} references missing {parent}"))
+        if table not in fk_cols:
+            fk_cols[table] = {fk["id"]: fk["from"] for fk in conn.execute(f"PRAGMA foreign_key_list({table})")}
+        col = fk_cols[table].get(fkid)
+        kind, severity = "fk_violation", "error"
+        if table == "facts" and col == "superseded_by":
+            kind = "dangling_supersession"
+        elif table == "facts" and col == "conflict_with":
+            kind, severity = "dangling_conflict_with", "warning"
+        issues.append(Issue(kind, severity, r["id"] if r else None,
+                            f"{table}.{r['id'] if r else rowid} {col or ''} references missing {parent}"))
     for r in conn.execute("SELECT id FROM facts WHERE status='superseded' AND superseded_by IS NULL"):
         issues.append(Issue("missing_superseded_by", "error", r["id"], "superseded fact has no successor"))
     for r in conn.execute("SELECT id FROM facts WHERE status='active' AND superseded_by IS NOT NULL"):
@@ -213,6 +222,9 @@ def load(files: dict[str, str], as_of: date | str | None = None) -> sqlite3.Conn
 
     facts, errors = memory_facts.parse_store(files)
     conn = connect(as_of or date.today(), enforce=False)
+    # WARNING: the projection must load whatever parsed, even facts that break schema CHECKs
+    # (empty validity window, self-supersession); validate()/integrity_report() report those.
+    conn.execute("PRAGMA ignore_check_constraints = ON")
     seen: dict[str, int] = {}
     for f in facts:
         fid = f.id
@@ -230,6 +242,7 @@ def load(files: dict[str, str], as_of: date | str | None = None) -> sqlite3.Conn
              ((f.conflict_with or "").split(",")[0].strip() or None)),
         )
     derive(conn)
+    conn.execute("PRAGMA ignore_check_constraints = OFF")
     conn.parse_errors = errors
     return conn
 

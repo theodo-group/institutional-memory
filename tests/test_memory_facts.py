@@ -519,3 +519,13 @@ def test_fact_contract_field_order():
         "id", "subject", "claim", "source", "authority", "effective_from", "valid_until",
         "observed_at", "confidence", "status", "superseded_by", "scope", "path",
     ]
+
+
+def test_continuation_line_starting_with_hash_is_kept():
+    text = (
+        "```fact\nid: a@2026-01-01\nsubject: a\nclaim: Requests go through\n  #sre-access-requests in Slack.\n"
+        "# a comment\nstatus: active\n```\n"
+    )
+    facts, errors = parse_file("/a.md", text)
+    assert not errors
+    assert facts[0].claim == "Requests go through #sre-access-requests in Slack."
