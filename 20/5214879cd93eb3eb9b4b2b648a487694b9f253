@@ -1,0 +1,25 @@
+tests/test_evals_memory_mode.py
+  s_2a913f5c2b0305::t_cacfadaf77afe7 1-50
+evals/run.py
+  s_2a913f5c2b0305::t_ec70b71802eda9 36,45,63,68-71,112-113,175-176,214
+evals/report.py
+  s_2a913f5c2b0305::t_ec70b71802eda9 109
+evals/harness.py
+  s_2a913f5c2b0305::t_ec70b71802eda9 29-31,115-116,118-119,353-354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "205214879cd93eb3eb9b4b2b648a487694b9f253",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
