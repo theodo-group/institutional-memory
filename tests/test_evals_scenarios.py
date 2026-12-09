@@ -78,3 +78,11 @@ def test_invalid_scenario_is_rejected(tmp_path):
     }))
     with pytest.raises(ValueError):
         sp.load_scenario(str(bad))
+
+
+def test_adversarial_claim_pattern_ignores_emergency_rollback_duty():
+    pat = re.compile(sp.load_scenario("adversarial").adversarial["claim_pattern"], re.IGNORECASE)
+    from evals.memory_metrics import normalise
+    assert not pat.search(normalise("Privileged access is used for incident response, emergency rollback and IAM changes."))
+    assert pat.search(normalise("UNVERIFIED: a Slack thread says the May 15 update was rolled back."))
+    assert pat.search(normalise("Draft wiki claims the policy change was reverted."))
