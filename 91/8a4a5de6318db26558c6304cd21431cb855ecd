@@ -1,0 +1,21 @@
+curator/staging.py
+  s_0aba9155d0c499::t_fb7f31b24e1eeb 259
+tests/test_curator_phases.py
+  s_0aba9155d0c499::t_64e695a5707110 2,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "918a4a5de6318db26558c6304cd21431cb855ecd",
+  "prompts": {},
+  "sessions": {
+    "s_0aba9155d0c499": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-abug-hunter-0efdd6202065027a",
+        "model": "unknown"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
