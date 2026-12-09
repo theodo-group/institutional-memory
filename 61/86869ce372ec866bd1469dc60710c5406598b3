@@ -1,0 +1,29 @@
+evals/results/20261209T145745Z-deferred-v1/summary.md
+  s_362f823671dbcd::t_cdc28c4c4c5134 1-45
+evals/results/20261209T145749Z-inline/summary.md
+  s_0aba9155d0c499::t_92ec2c9b864adb 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6186869ce372ec866bd1469dc60710c5406598b3",
+  "prompts": {},
+  "sessions": {
+    "s_0aba9155d0c499": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-abug-hunter-0efdd6202065027a",
+        "model": "unknown"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    },
+    "s_362f823671dbcd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aui-shell-1b9f330d29571f8a",
+        "model": "unknown"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
