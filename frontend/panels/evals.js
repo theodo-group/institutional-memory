@@ -82,11 +82,7 @@ export function mount(el, ctx) {
   const root = el.querySelector(".ev");
   let dead = false;
 
-  const getJson = async (path) => {
-    if (ctx?.api && typeof ctx.api === "function") return ctx.api(path);
-    if (ctx?.api?.get) return ctx.api.get(path);
-    return (await fetch(path)).json();
-  };
+  const getJson = async (path) => (await fetch(path)).json();
   const toast = (m) => (ctx?.ui?.toast ? ctx.ui.toast(m) : console.log(m));
 
   async function load() {
