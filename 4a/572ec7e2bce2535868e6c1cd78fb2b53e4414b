@@ -1,0 +1,21 @@
+frontend/api/memory.py
+  s_0aba9155d0c499::t_8005ac683ab8f7 1-288
+tests/test_frontend_memory_api.py
+  s_0aba9155d0c499::t_507aafc300bc6a 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4a572ec7e2bce2535868e6c1cd78fb2b53e4414b",
+  "prompts": {},
+  "sessions": {
+    "s_0aba9155d0c499": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-abug-hunter-0efdd6202065027a",
+        "model": "unknown"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
