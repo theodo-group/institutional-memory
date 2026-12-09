@@ -59,20 +59,6 @@ def client() -> Any:
     return Anthropic()
 
 
-def guard_view(report: Any, rejected_reasons: dict[str, str] | None = None, max_loss: float = fx.MAX_LOSS) -> dict[str, Any]:
-    before = report.facts_before or 0
-    after = report.facts_after if report.facts_after is not None else before
-    lost = max(0, before - after)
-    violations = [f"{pid}: {why}" for pid, why in {**report.rejected, **(rejected_reasons or {})}.items()]
-    return {
-        "ok": not violations and (before == 0 or lost / before <= max_loss),
-        "max_loss": max_loss, "lost": lost, "total": before, "loss": (lost / before) if before else 0.0,
-        "violations": violations, "fallback_used": bool(report.fallback), "fallback_ids": list(report.fallback),
-        "facts_before": report.facts_before, "facts_after": report.facts_after,
-        "errors_before": report.errors_before, "errors_after": report.errors_after,
-    }
-
-
 def proposal_view(p: Any) -> dict[str, Any]:
     fact = p.fact
     subject = p.subject or (fact.subject if fact else None) or (p.replaces[0] if p.replaces else p.id)
@@ -197,44 +183,24 @@ def fixture_run(a: dict[str, Any]) -> Iterator[dict[str, Any]]:
     yield evt("done", run_id=b["run_id"], applied=0 if dry else len([p for p in b["proposals"] if p["status"] == "applied"]))
 
 
-def real_guard(before: dict[str, str], proposals: list[Any], today: date, approve: str, accept: list[str], report: Any) -> dict[str, Any]:
-    from copy import deepcopy
-
-    from curator import deep, safety
-    import memory_facts
-
-    seen: list[str] = []
-
-    def recording_guard(b: dict[str, str], a: dict[str, str], t: date) -> Any:
-        v = safety.guard(b, a, t)
-        seen.extend(v.violations)
-        return v
-
-    replay = deepcopy([p for p in proposals if p.phase != "deep" or p.status in ("accepted", "applied", "rejected", "staged")])
-    for p in replay:
-        if p.id not in accept:
-            p.status = "staged"
-    scratch = type(report)(run_id=report.run_id, scope=report.scope, target_store_id=report.target_store_id)
-    after, _ = deep.decide(replay, before, today, approve=approve, accept=accept, report=scratch, guard=recording_guard)
-    final = safety.guard(before, after, today)
-    b_keys = {(f.scope, f.id) for f in memory_facts.parse_store(before)[0]}
-    a_keys = {(f.scope, f.id) for f in memory_facts.parse_store(after)[0]}
-    lost = len(b_keys - a_keys)
-    total = len(b_keys)
-    violations = list(dict.fromkeys(seen + final.violations))
-    return {"ok": final.ok, "max_loss": safety.MAX_LOSS, "lost": lost, "total": total, "loss": (lost / total) if total else 0.0,
-            "violations": violations, "fallback_used": bool(report.fallback), "fallback_ids": list(report.fallback),
-            "facts_before": report.facts_before, "facts_after": report.facts_after,
-            "errors_before": report.errors_before, "errors_after": report.errors_after}
-
-
-def snapshot_files(path: str | None) -> dict[str, str] | None:
-    if not path:
-        return None
-    try:
-        return json.loads(Path(path).read_text())["files"]
-    except (OSError, KeyError, json.JSONDecodeError):
-        return None
+def guard_view(report: Any, max_loss: float = fx.MAX_LOSS) -> dict[str, Any]:
+    verdicts = getattr(report, "verdicts", {}) or {}
+    violations: list[str] = []
+    for pid, v in verdicts.items():
+        for x in v.get("violations") or []:
+            violations.append(f"{pid}: {x}")
+    violations += [f"{pid}: {why}" for pid, why in report.rejected.items() if not any(why in x for x in violations)]
+    before = report.facts_before or 0
+    worst = max([v.get("loss_ratio") or 0.0 for v in verdicts.values()] + [0.0])
+    lost = round(worst * before)
+    return {
+        "ok": all(v.get("guard_ok") or v.get("outcome") in ("accepted-fallback", "applied-fallback") for v in verdicts.values()),
+        "max_loss": max_loss, "lost": lost, "total": before, "loss": worst,
+        "violations": violations, "fallback_used": bool(report.fallback), "fallback_ids": list(report.fallback),
+        "verdicts": verdicts,
+        "facts_before": report.facts_before, "facts_after": report.facts_after,
+        "errors_before": report.errors_before, "errors_after": report.errors_after,
+    }
 
 
 def live_run(a: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -255,7 +221,6 @@ def live_run(a: dict[str, Any]) -> Iterator[dict[str, Any]]:
         approve=a.get("approve", "auto"), accept=list(a.get("accept") or []), use_llm=truthy(a.get("use_llm"), True), verbose=False,
     )
     tio = MemoryStoreIO(c, cfg.target_store_id)
-    before = tio.read_all()
     yield evt("start", run_id=cfg.run_id, dry_run=cfg.dry_run, approve=cfg.approve, source="live",
               target_store_id=cfg.target_store_id, staging_store_id=cfg.staging_store_id)
     q: queue.Queue = queue.Queue()
@@ -287,18 +252,16 @@ def live_run(a: dict[str, Any]) -> Iterator[dict[str, Any]]:
         if phase != "deep":
             for p in props:
                 yield evt("proposal", proposal=proposal_view(p))
+        if phase == "deep" and state == "done":
+            continue
         yield evt("phase", phase=phase, state=state, **({"count": len(props)} if props else {}))
     if "error" in out:
         yield evt("error", message=str(out["error"]))
         return
     res = out["result"]
     report = res.report
-    pre = snapshot_files(report.snapshot) or before
-    try:
-        guard = real_guard(pre, res.proposals, cfg.today, cfg.approve, cfg.accept, report)
-    except Exception:
-        guard = guard_view(report)
-    yield evt("phase", phase="deep", state="blocked" if guard["violations"] else "done", count=len(res.proposals))
+    guard = guard_view(report)
+    yield evt("phase", phase="deep", state="blocked" if not guard["ok"] else "done", count=len(res.proposals))
     yield evt("proposals", proposals=[proposal_view(p) for p in res.proposals])
     yield evt("guard", guard=guard)
     yield evt("summaries", summaries=summaries_view(res.proposals))

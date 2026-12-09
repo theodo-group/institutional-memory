@@ -37,10 +37,12 @@ def test_fixture_run_streams_phases_in_order():
 
 def test_guard_view_computes_loss_and_violations():
     r = ApplyReport(run_id="r", scope="org", target_store_id="t", facts_before=10, facts_after=7,
-                    rejected={"p1": "guard: fact deleted"}, fallback=["p2"])
+                    rejected={"p1": "guard: fact deleted"}, fallback=["p2"],
+                    verdicts={"p1": {"guard_ok": False, "violations": ["guard: fact deleted"], "loss_ratio": 0.3, "outcome": "rejected"},
+                              "p2": {"guard_ok": False, "violations": ["x"], "loss_ratio": 0.0, "outcome": "accepted-fallback"}})
     g = api.guard_view(r)
     assert g["loss"] == pytest.approx(0.3) and not g["ok"] and g["fallback_used"]
-    assert g["violations"] == ["p1: guard: fact deleted"]
+    assert "p1: guard: fact deleted" in g["violations"] and g["verdicts"]["p2"]["outcome"] == "accepted-fallback"
 
 
 def test_snapshot_listing_and_restore_path_guard(tmp_path):
