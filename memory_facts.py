@@ -23,11 +23,13 @@ AUTHORITY_RANK: dict[str, int] = {
 }
 STATUSES = ("active", "superseded", "retracted")
 CONFIDENCES = ("high", "medium", "low")
+ORIGINS = ("user", "session", "doc", "system")
+TRUSTS = ("high", "medium", "low")
 
 REQUIRED_KEYS = ("id", "subject", "claim", "status")
 PROVENANCE_KEYS = ("source", "authority", "effective_from", "observed_at")
 RELATION_KEYS = ("entity", "predicate", "object_ref")
-OPTIONAL_KEYS = ("valid_until", "confidence", "superseded_by", "conflict_with", "scope", "note") + RELATION_KEYS
+OPTIONAL_KEYS = ("valid_until", "confidence", "superseded_by", "conflict_with", "scope", "note") + RELATION_KEYS + ("origin", "trust")
 ALL_KEYS = REQUIRED_KEYS + PROVENANCE_KEYS + OPTIONAL_KEYS
 
 NULL_VALUES = {"", "none", "null", "open", "-", "n/a"}
@@ -64,6 +66,8 @@ class Fact:
     predicate: str | None = None
     object_ref: str | None = None
     conflict_with: str | None = None
+    origin: str | None = None
+    trust: str | None = None
 
     @property
     def conflict_ids(self) -> list[str]:
@@ -212,6 +216,18 @@ def _parse_block(block: _Block, errors: list[ParseError]) -> Fact | None:
         if confidence not in CONFIDENCES:
             err(line_of("confidence"), f"invalid confidence {confidence!r}, expected one of {CONFIDENCES}")
             ok = False
+    origin = get("origin")
+    if origin is not None:
+        origin = origin.lower()
+        if origin not in ORIGINS:
+            err(line_of("origin"), f"invalid origin {origin!r}, expected one of {ORIGINS}")
+            ok = False
+    trust = get("trust")
+    if trust is not None:
+        trust = trust.lower()
+        if trust not in TRUSTS:
+            err(line_of("trust"), f"invalid trust {trust!r}, expected one of {TRUSTS}")
+            ok = False
     scope = (get("scope") or "org").lower()
     if not SCOPE_RE.match(scope):
         err(line_of("scope"), f"invalid scope {scope!r} (e.g. org, tenant:acme)")
@@ -275,6 +291,8 @@ def _parse_block(block: _Block, errors: list[ParseError]) -> Fact | None:
         note=get("note"),
         line=block.line,
         conflict_with=conflict_with,
+        origin=origin,
+        trust=trust,
         **relation,
     )
 

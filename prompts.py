@@ -104,6 +104,10 @@ Field rules:
 - `superseded_by`: id of the replacing fact, or `none`.
 - `conflict_with` (optional, after `superseded_by`): comma-separated ids of
   same-authority facts this one unresolvably disagrees with (rule 5 below).
+- `origin` (optional): where the claim came from: `doc` (a mounted document),
+  `user` (the user told you in chat), `session` (your own inference), `system`
+  (curator/automation). `trust` (optional): `high` | `medium` | `low`. User-claimed
+  and inferred facts are never promoted over an authoritative document fact.
 - `scope`: `org`, or `<kind>:<name>` such as `team:sre` or `tenant:acme`.
 - Optional, for people/role/ownership facts, placed before `note`:
   `entity: person:yuki-tanaka`, `predicate: holds-role`,
