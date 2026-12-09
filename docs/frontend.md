@@ -34,6 +34,7 @@ Local test UI: a stdlib HTTP server plus a vanilla-JS shell that loads one ES mo
   - As-of date: shown in amber when it is not today.
   - Spend-cap chip.
   - Health dot: click it to see ids, routes and API modules that failed to load. When setup is needed, it also offers a *Create agent & memory* button.
+- **Phone width** (640px or narrower): the rail becomes a bottom tab bar and the side panel is hidden. Each panel's root is an `inline-size` container, so panels use `@container (max-width: …)` to restack when shown in the narrow side pane.
 - A panel stays mounted once it has been shown. Switching tabs hides it, so streams keep running.
 
 ## Adding an API module
@@ -90,7 +91,7 @@ Cross-panel conventions: `memory:changed` (after any write), `memory:focus` `{pa
 1. **At most one line of helper text per panel.** No paragraphs, no "this panel lets you…".
 2. **Details on demand.** Use a `title` tooltip for short facts and `ui.drawer()` for long ones (full notes, diffs, logs, JSON).
 3. **Show, don't say.** Use `badge(kind, value)` for status, authority, origin, trust and scope, always with the same colour mapping. Use an icon from `ui.ICONS` in place of a label wherever the icon is clear.
-4. **Numbers are visual.** Budgets and ratios use `gauge`, trends use `sparkline`, supersession chains use `timeline`. Show raw numbers only inside the widget or its tooltip.
+4. **Numbers are visual.** Budgets and ratios use `gauge`, 0–1 scores use `ring` (`ringHtml` for template strings), trends use `sparkline`, supersession chains use `timeline`. Show raw numbers only inside the widget or its tooltip.
 5. **Consistent states.** Use `ui.loading()`, `ui.empty(icon, "short text")` and `ui.errorState(err, retry)` and nothing hand-rolled. Report outcomes with `ui.toast()`.
 6. **Destructive actions** always go through `await ui.confirm(msg, {danger: true})`. Wiping a store must snapshot first: `/api/memories/reset` calls `curator.safety.snapshot`.
 7. **Use the shared top bar.** Never re-implement scope, date or spend-cap pickers inside a panel. Read `ctx.state` and listen to `state:*`.
