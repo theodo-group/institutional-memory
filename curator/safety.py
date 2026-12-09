@@ -9,6 +9,7 @@ from typing import Any
 from memory_facts import Fact, _iter_blocks, parse_store, render_fact, validate
 
 MAX_LOSS = 0.25
+_TRANSITION_FIELDS = ("status", "valid_until", "superseded_by", "note", "conflict_with")
 SNAPSHOT_DIR = Path(__file__).resolve().parent.parent / "snapshots"
 
 
@@ -40,6 +41,16 @@ def guard(
         violations.append(f"{len(lost)} fact(s) deleted outright (facts are never deleted): {[k[1] for k in lost]}")
     if b_keys and len(lost) / len(b_keys) > max_loss:
         violations.append(f"fact loss {len(lost)}/{len(b_keys)} exceeds MAX_LOSS {max_loss:.0%}")
+
+    b_by = {_key(f): f for f in b_facts}
+    frozen = [k for k in Fact.__dataclass_fields__ if k not in _TRANSITION_FIELDS and k not in ("path", "line")]
+    for f in a_facts:
+        old = b_by.get(_key(f))
+        if old is None:
+            continue
+        changed = [k for k in frozen if getattr(old, k) != getattr(f, k)]
+        if changed:
+            violations.append(f"fact {f.id!r} rewritten in place (immutable fields changed: {changed})")
 
     b_src = {f.source for f in b_facts if f.source}
     a_src = {f.source for f in a_facts if f.source}
@@ -86,9 +97,6 @@ def _replace_block(text: str, fact: Fact, new_block: str) -> str:
     return "\n".join(lines)
 
 
-_TRANSITION_FIELDS = ("status", "valid_until", "superseded_by", "note", "conflict_with")
-
-
 def _is_transition(old: Fact, new: Fact) -> bool:
     if old.status == new.status and all(getattr(old, k) == getattr(new, k) for k in _TRANSITION_FIELDS):
         return False
@@ -103,35 +111,38 @@ def append_only_fallback(before: dict[str, str], proposed_after: dict[str, str],
     p_facts, _ = parse_store(proposed_after)
     existing = {_key(f): f for f in b_facts}
 
-    def current_errors() -> int:
-        facts, _ = parse_store(result)
-        return _errors(facts, today)
+    new_facts = [pf for pf in p_facts if _key(pf) not in existing]
+    transitions = [(existing[_key(pf)], pf) for pf in p_facts if _key(pf) in existing and _is_transition(existing[_key(pf)], pf)]
 
-    def attempt(path: str, new_text: str) -> bool:
-        old_text = result.get(path)
-        base_errors = current_errors()
-        base_perr = len(parse_store(result)[1])
-        result[path] = new_text
-        facts, perr = parse_store(result)
-        if _errors(facts, today) > base_errors or len(perr) > base_perr:
-            if old_text is None:
-                del result[path]
-            else:
-                result[path] = old_text
-            return False
-        return True
+    groups: list[tuple[list[Fact], list[tuple[Fact, Fact]]]] = []
+    used: set[tuple[str, str]] = set()
+    for old, pf in transitions:
+        linked = [nf for nf in new_facts if nf.id == pf.superseded_by and nf.scope == pf.scope]
+        used.update(_key(nf) for nf in linked)
+        groups.append((linked, [(old, pf)]))
+    for nf in new_facts:
+        if _key(nf) not in used:
+            groups.append(([nf], []))
 
-    for pf in p_facts:
-        old = existing.get(_key(pf))
-        if old is None:
-            text = result.get(pf.path, "")
+    def stats(files: dict[str, str]) -> tuple[int, int]:
+        facts, perr = parse_store(files)
+        return _errors(facts, today), len(perr)
+
+    for adds, trans in groups:
+        trial = dict(result)
+        for old, pf in trans:
+            live = {_key(f): f for f in parse_store(trial)[0]}.get(_key(old))
+            if live is None:
+                continue
+            trial[live.path] = _replace_block(trial[live.path], live, render_fact(pf))
+        for nf in adds:
+            text = trial.get(nf.path, "")
             sep = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
-            if attempt(pf.path, f"{text}{sep}{render_fact(pf)}\n"):
-                existing[_key(pf)] = pf
-        elif _is_transition(old, pf):
-            live = {_key(f): f for f in parse_store(result)[0]}[_key(old)]
-            if attempt(live.path, _replace_block(result[live.path], live, render_fact(pf))):
-                existing[_key(pf)] = pf
+            trial[nf.path] = f"{text}{sep}{render_fact(nf)}\n"
+        e0, p0 = stats(result)
+        e1, p1 = stats(trial)
+        if e1 <= e0 and p1 <= p0:
+            result = trial
     return result
 
 

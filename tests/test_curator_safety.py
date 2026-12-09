@@ -146,3 +146,31 @@ def test_snapshot_restore_roundtrip(tmp_path):
     assert mem.files["/a.md"] == "changed"
     restore(client, "store1", path, dry_run=False)
     assert mem.files == orig
+
+
+def _supersession_repro():
+    old = fact(1)
+    before = {"/facts.md": old}
+    superseded = (
+        old.replace("valid_until: open", "valid_until: 2026-05-15")
+        .replace("status: active", "status: superseded")
+        .replace("superseded_by: none", "superseded_by: f1b")
+    )
+    new = fact(1).replace("id: f1", "id: f1b").replace("effective_from: 2026-01-01", "effective_from: 2026-05-15")
+    return before, superseded, new
+
+
+def test_append_only_applies_supersession_pair_either_order():
+    before, superseded, new = _supersession_repro()
+    for text in (superseded + new, new + superseded):
+        out = append_only_fallback(before, {"/facts.md": text}, TODAY)
+        facts = {f.id: f for f in parse_store(out)[0]}
+        assert facts["f1"].status == "superseded" and facts["f1b"].status == "active"
+        assert guard(before, out, TODAY).ok
+
+
+def test_guard_rejects_in_place_claim_rewrite():
+    b = store(3)
+    a = {"/facts.md": b["/facts.md"].replace("claim: claim 1", "claim: something else")}
+    r = guard(b, a, TODAY)
+    assert not r.ok and any("rewritten in place" in v for v in r.violations)
