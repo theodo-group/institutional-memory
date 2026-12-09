@@ -194,6 +194,7 @@ class ApplyReport:
     skipped: dict[str, str] = field(default_factory=dict)
     fallback: list[str] = field(default_factory=list)
     writes: list[dict[str, Any]] = field(default_factory=list)
+    verdicts: dict[str, dict[str, Any]] = field(default_factory=dict)
     errors_before: int | None = None
     errors_after: int | None = None
     facts_before: int | None = None
@@ -221,6 +222,12 @@ class ApplyReport:
             "",
             f"## Skipped ({len(self.skipped)})",
             *[f"- {pid}: {why}" for pid, why in self.skipped.items()],
+            "",
+            f"## Guard verdicts ({len(self.verdicts)})",
+            *[f"- {pid}: {v['outcome']} (guard {'ok' if v['guard_ok'] else 'FAIL'}, loss {v['loss_ratio']:.0%}"
+              + (f", fallback {'ok' if v['fallback_ok'] else 'FAIL'}" if v['fallback_used'] else "")
+              + (f"; {'; '.join(v['violations'])}" if v['violations'] else "") + ")"
+              for pid, v in self.verdicts.items()],
             "",
             f"## Writes ({len(self.writes)})",
             *[f"- {w['action']} {w['path']} ({w.get('chars_before', 0)} -> {w.get('chars_after', 0)} chars)"

@@ -343,3 +343,33 @@ def test_proposal_without_meta_fence_still_parses():
     p = Proposal.from_markdown(text, run_id="r1")
     assert p.op == "add" and p.target_path == "/prod-access.md" and p.fact.id == "pol.z@2026-01-21"
     assert p.evidence == {"session_id": "s2"}
+
+
+def test_report_records_real_guard_verdicts():
+    files = base_store()
+    good = Proposal(op="summary", run_id="r1", phase="rem", subject="person:x", body="Fine.", origin="system")
+    bad = Proposal(op="prune", run_id="r1", phase="deep", replaces=["pol.trigger@2026-01-01"], origin="system")
+    calls = []
+
+    def guard(before, after, today):
+        calls.append(1)
+        ok = "/archive.md" not in after
+        return SimpleNamespace(ok=ok, violations=[] if ok else ["no archive allowed"])
+
+    report = ApplyReport(run_id="r1", scope="org", target_store_id="target")
+    deep.decide([good, bad], files, TODAY, report=report, guard=guard, fallback=lambda b, a, t: dict(b))
+    g, b = report.verdicts[good.id], report.verdicts[bad.id]
+    assert g["guard_ok"] and g["outcome"] == "accepted" and g["files"] == ["/themes.md"] and g["loss_ratio"] == 0
+    assert not b["guard_ok"] and b["violations"] == ["no archive allowed"] and b["fallback_used"]
+    assert b["fallback_ok"] is False and b["outcome"] == "rejected"
+    assert "Guard verdicts (2)" in report.to_markdown()
+
+
+def test_deep_run_marks_verdict_applied_with_snapshot(monkeypatch, tmp_path):
+    from curator import safety
+    client, mem = fake_client(base_store())
+    monkeypatch.setattr(safety, "snapshot", lambda client_, sid, label: tmp_path / "snap.json")
+    light.run(client, cfg(), MemoryStoreIO(client, "target"), MemoryStoreIO(client, "staging"))
+    proposals, report = deep.run(client, cfg(), MemoryStoreIO(client, "target"), MemoryStoreIO(client, "staging"))
+    merge = next(p for p in proposals if p.op == "merge")
+    assert report.verdicts[merge.id]["outcome"] == "applied" and report.snapshot.endswith("snap.json")

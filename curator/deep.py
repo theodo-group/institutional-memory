@@ -265,6 +265,16 @@ def _needs_review(p: Proposal) -> str | None:
     return None
 
 
+def _loss(before: dict[str, str], after: dict[str, str]) -> float:
+    b = {(f.scope, f.id) for f in parse_store(before)[0]}
+    a = {(f.scope, f.id) for f in parse_store(after)[0]}
+    return len(b - a) / len(b) if b else 0.0
+
+
+def _changed(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    return sorted(p for p in after if after[p] != before.get(p))
+
+
 def decide(proposals: list[Proposal], files: dict[str, str], today: date, *, approve: str = "auto",
            accept: Iterable[str] = (), report: ApplyReport | None = None, guard: Any = None, fallback: Any = None) -> tuple[dict[str, str], list[Proposal]]:
     """Run proposals through gates and the safety guard, one at a time, on an in-memory copy. Returns final files."""
@@ -311,19 +321,30 @@ def decide(proposals: list[Proposal], files: dict[str, str], today: date, *, app
             report.rejected[p.id] = p.reason
             continue
         verdict = guard(current, after, today)
+        record: dict[str, Any] = {
+            "op": p.op, "guard_ok": bool(verdict.ok), "violations": list(verdict.violations),
+            "loss_ratio": _loss(current, after), "files": _changed(current, after),
+            "fallback_used": False, "fallback_ok": None, "fallback_violations": [], "outcome": "accepted",
+        }
+        report.verdicts[p.id] = record
         if verdict.ok:
             current = after
             p.status, p.reason = "accepted", "guard ok"
             accepted.append(p)
             continue
         salvaged = fallback(current, after, today)
-        if salvaged != current and guard(current, salvaged, today).ok:
+        fb_verdict = guard(current, salvaged, today) if salvaged != current else None
+        record.update(fallback_used=True, fallback_ok=bool(fb_verdict and fb_verdict.ok),
+                      fallback_violations=list(fb_verdict.violations) if fb_verdict else ["fallback produced no change"])
+        if fb_verdict is not None and fb_verdict.ok:
+            record.update(outcome="accepted-fallback", files=_changed(current, salvaged), loss_ratio=_loss(current, salvaged))
             current = salvaged
             p.status, p.reason = "accepted", "append-only fallback: " + "; ".join(verdict.violations)
             p.flags.append("append-only-fallback")
             report.fallback.append(p.id)
             accepted.append(p)
             continue
+        record["outcome"] = "rejected"
         p.status, p.reason = "rejected", "guard: " + "; ".join(verdict.violations)
         report.rejected[p.id] = p.reason
     return current, accepted
@@ -376,6 +397,9 @@ def run(client: Any, cfg: Any, target_io: Any, staging_io: Any) -> tuple[list[Pr
                 for p in accepted:
                     p.status = "applied"
                     report.applied.append(p.id)
+                    if p.id in report.verdicts:
+                        report.verdicts[p.id]["outcome"] = "applied" + (
+                            "-fallback" if report.verdicts[p.id]["fallback_used"] else "")
             except Exception as exc:
                 report.rejected["*"] = f"write failed (snapshot {report.snapshot} restores): {exc}"
                 for p in accepted:
