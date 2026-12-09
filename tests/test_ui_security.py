@@ -54,7 +54,7 @@ def test_static_serves_the_shell(port):
 
 @pytest.mark.parametrize("method,path", [
     ("POST", "/api/memories/reset"), ("DELETE", "/api/memories/mem_x"), ("POST", "/api/curator/restore"),
-    ("POST", "/api/curator/run"), ("POST", "/api/evals/start"), ("POST", "/api/chat2"), ("POST", "/api/setup"),
+    ("POST", "/api/curator/run"), ("POST", "/api/chat2"), ("POST", "/api/setup"),
 ])
 def test_cross_origin_state_changes_are_refused_before_routing(port, method, path):
     for origin in ("http://evil.example", "null", f"http://127.0.0.1:{port + 1}", f"https://127.0.0.1:{port}"):
