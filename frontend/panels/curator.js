@@ -113,8 +113,8 @@ export function mount(el, ctx) {
   }
   const qs = new URLSearchParams(location.search);
   const S = {
-    source: qs.get("source") === "live" ? "live" : "fixture",
-    dry: true, approve: "auto", prefix: qs.get("prefix") || "uicur", scope: qs.get("scope") || "org",
+    source: qs.get("source") === "live" ? "live" : "fixture", demoAuto: !qs.get("source"), accepted: new Set(),
+    dry: true, approve: "auto", prefix: qs.get("prefix") || "", scope: qs.get("scope") || "org",
     sessions: qs.get("sessions") || "", running: false, runId: null, error: null,
     phases: { light: "idle", rem: "idle", deep: "idle" }, counts: {},
     proposals: [], guard: null, snapshots: [], usage: null, summaries: [], drawer: null,
@@ -124,7 +124,7 @@ export function mount(el, ctx) {
   const root = el.firstChild;
 
   const toast = (m) => (ctx?.ui?.toast ? ctx.ui.toast(m) : console.log("[curator]", m));
-  const ask = async (m) => (ctx?.ui?.confirm ? ctx.ui.confirm(m) : window.confirm(m));
+  const ask = async (m, danger = true) => (ctx?.ui?.confirm ? ctx.ui.confirm(m, { ok: "Apply", danger }) : window.confirm(m));
   const base = () => ({ source: S.source, prefix: S.prefix, scope: S.scope });
   const qstr = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
 
@@ -198,8 +198,8 @@ ${g.fallback_used ? chip("append-only fallback used", "", "border-color:#e0a100"
 
   function snapsHtml() {
     if (!S.snapshots.length) return `<div class="empty">no snapshots</div>`;
-    return S.snapshots.map((s, i) => `<div class="snap"><span>${ICON.clock}</span><div style="flex:1;min-width:0"><b>${esc(s.store || s.store_id)}</b>
-<div class="hint">${esc((s.created_at || "").replace("T", " ").slice(0, 16))} · ${s.files} files</div></div><button class="sm" data-restore="${i}">restore</button></div>`).join("");
+    return '<div style="max-height:260px;overflow:auto">' + S.snapshots.map((s, i) => `<div class="snap"><span>${ICON.clock}</span><div style="flex:1;min-width:0"><b>${esc(s.store || s.store_id)}</b>
+<div class="hint">${esc((s.created_at || "").replace("T", " ").slice(0, 16))} · ${s.files} files</div></div><button class="sm" data-restore="${i}">restore</button></div>`).join("") + "</div>";
   }
 
   function usageHtml() {
@@ -232,12 +232,12 @@ ${g.fallback_used ? chip("append-only fallback used", "", "border-color:#e0a100"
     if (!alive) return;
     const by = groupByStatus(S.proposals);
     root.innerHTML = `
-<div class="bar"><b style="font-size:18px">Curator</b><span class="hint">light → rem → deep, only deep writes</span><span class="sp"></span>
+<div class="bar"><b style="font-size:18px">Curator</b><span class="hint">light → rem → deep, only deep writes</span>${S.source === "fixture" ? chip("demo", "fill", "background:#8b5cf6") : ""}<span class="sp"></span>
 <select data-f="source" title="data source"><option value="fixture"${S.source === "fixture" ? " selected" : ""}>demo (fixture)</option><option value="live"${S.source === "live" ? " selected" : ""}>live</option></select>
 <select data-f="approve" title="approval mode"><option value="auto"${S.approve === "auto" ? " selected" : ""}>auto</option><option value="manual"${S.approve === "manual" ? " selected" : ""}>manual</option></select>
 <label class="hint"><input type="checkbox" data-f="dry"${S.dry ? " checked" : ""}> dry-run</label>
-<button class="${S.dry ? "pri" : "dng"}" data-run ${S.running ? "disabled" : ""}>${S.running ? "running…" : S.dry ? "Run (dry)" : "Run and apply"}</button></div>
-${S.source === "live" ? `<div class="bar" style="margin-top:8px"><input data-f="prefix" value="${esc(S.prefix)}" placeholder="prefix" size="10"><input data-f="scope" value="${esc(S.scope)}" placeholder="org | tenant:id" size="12"><input data-f="sessions" value="${esc(S.sessions)}" placeholder="session ids (comma)" size="28"><button data-reload>load</button></div>` : ""}
+${S.approve === "manual" && S.source === "live" && S.accepted.size ? `<button data-deep>Apply ${S.accepted.size} approved</button>` : ""}<button class="${S.dry ? "pri" : "dng"}" data-run ${S.running ? "disabled" : ""}>${S.running ? "running…" : S.dry ? "Run (dry)" : "Run and apply"}</button></div>
+${S.source === "live" ? `<div class="bar" style="margin-top:8px"><input data-f="prefix" value="${esc(S.prefix)}" placeholder="prefix (blank = .stores.json)" size="22"><input data-f="scope" value="${esc(S.scope)}" placeholder="org | tenant:id" size="12"><input data-f="sessions" value="${esc(S.sessions)}" placeholder="session ids (comma)" size="28"><button data-reload>load</button></div>` : ""}
 ${S.error ? `<div class="banner" style="margin-top:8px">${esc(S.error)}</div>` : ""}
 <div class="sec"><div class="pipe">${nodeHtml("light", "Light", "read", "dedupe")}<span class="arrow">→</span>${nodeHtml("rem", "REM", "read", "themes")}<span class="arrow">→</span>${nodeHtml("deep", "Deep", "write", "guard + apply")}</div></div>
 <div class="sec"><h3>Proposals <span class="hint">${S.proposals.length}</span></h3><div class="board">${COLS.map((c) => `<div class="col"><h4><span>${c}</span><span>${by[c].length}</span></h4>${by[c].map(cardHtml).join("") || '<div class="empty">—</div>'}</div>`).join("")}</div></div>
@@ -246,7 +246,25 @@ ${S.error ? `<div class="banner" style="margin-top:8px">${esc(S.error)}</div>` :
 ${drawerHtml()}`;
   }
 
+  let uiDrawer = null;
+  function closeDrawer() {
+    S.drawer = null;
+    if (uiDrawer) { const d = uiDrawer; uiDrawer = null; d.close(); }
+    else render();
+  }
   function open(title, html) {
+    if (ctx?.ui?.drawer) {
+      uiDrawer?.close();
+      const d = ctx.ui.drawer(title, html, { onClose: () => { uiDrawer = null; S.drawer = null; } });
+      uiDrawer = d;
+      d.body.addEventListener("click", (ev) => {
+        const t = ev.target.closest("button");
+        if (!t) return;
+        if ("close" in t.dataset) closeDrawer();
+        else if (t.dataset.confirmRestore != null) doRestore(+t.dataset.confirmRestore);
+      });
+      return;
+    }
     S.drawer = { title, html };
     render();
   }
@@ -277,7 +295,7 @@ ${drawerHtml()}`;
     if (!(await ask(`Restore ${s.store || s.store_id} from ${s.created_at}? Current content will be overwritten.`))) return;
     try {
       await jpost("/api/curator/restore", { store_id: s.store_id, snapshot: s.path, dry_run: false });
-      S.drawer = null;
+      closeDrawer();
       toast("restored");
     } catch (e) {
       toast(`restore failed: ${e.message}`);
@@ -290,6 +308,7 @@ ${drawerHtml()}`;
     try {
       await jpost("/api/curator/decide", { proposal_id: id, status, run_id: S.runId });
       p.status = status;
+      if (status === "accepted") S.accepted.add(id); else S.accepted.delete(id);
     } catch (e) {
       toast(`could not ${status}: ${e.message}`);
     }
@@ -313,12 +332,13 @@ ${drawerHtml()}`;
     render();
   }
 
-  async function run() {
+  async function run(deepOnly = false) {
     if (!S.dry && !(await ask("Apply mode: the deep pass will write to the target store (snapshot first). Continue?"))) return;
-    Object.assign(S, { running: true, error: null, proposals: [], guard: null, counts: {}, phases: { light: "idle", rem: "idle", deep: "idle" } });
+    const keep = deepOnly ? S.proposals : [];
+    Object.assign(S, { running: true, error: null, proposals: keep, guard: null, counts: {}, phases: { light: "idle", rem: "idle", deep: "idle" } });
     render();
     try {
-      await stream("/api/curator/run", { ...base(), dry_run: S.dry, approve: S.approve, use_llm: true, sessions: S.sessions.split(/[,\s]+/).filter(Boolean) }, onEvent);
+      await stream("/api/curator/run", { ...base(), dry_run: S.dry, approve: S.approve, use_llm: true, deep_only: deepOnly, run_id: deepOnly ? S.runId : undefined, accept: [...S.accepted], sessions: S.sessions.split(/[,\s]+/).filter(Boolean) }, onEvent);
       S.snapshots = (await jget("/api/curator/snapshots")).snapshots;
     } catch (e) {
       S.error = e.message;
@@ -329,6 +349,10 @@ ${drawerHtml()}`;
 
   async function load() {
     S.error = null;
+    if (S.demoAuto) {
+      S.demoAuto = false;
+      try { S.source = (await jget("/api/curator/config")).default_source; } catch (e) { S.source = "fixture"; }
+    }
     try {
       if (S.source === "fixture") {
         const b = await jget("/api/curator/fixture");
@@ -353,9 +377,9 @@ ${drawerHtml()}`;
   root.addEventListener("click", (ev) => {
     const t = ev.target.closest("button, .card");
     if (!t) return;
-    if ("run" in t.dataset) run();
+    if ("run" in t.dataset) run(); else if ("deep" in t.dataset) run(true);
     else if ("reload" in t.dataset) load();
-    else if ("close" in t.dataset) { S.drawer = null; render(); }
+    else if ("close" in t.dataset) closeDrawer();
     else if (t.dataset.restore != null) restoreFlow(+t.dataset.restore);
     else if (t.dataset.confirmRestore != null) doRestore(+t.dataset.confirmRestore);
     else if (t.dataset.act) decide(t.closest(".card").dataset.id, t.dataset.act);
