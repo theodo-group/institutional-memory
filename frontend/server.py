@@ -79,8 +79,8 @@ def _changed(old: dict[str, float], new: dict[str, float]) -> list[str]:
 
 def supervise(argv: list[str]) -> None:
     """Run the real server as a child and restart it on *.py changes."""
-    env = {**os.environ, CHILD_ENV: "1"}
     while True:
+        env = {**os.environ, CHILD_ENV: "1", CHILD_ENV + "_SINCE": str(time.time())}
         child = subprocess.Popen([sys.executable, *argv], env=env)
         try:
             code = child.wait()
@@ -135,6 +135,10 @@ class Watcher(threading.Thread):
     def run(self) -> None:
         fe = _walk(FRONTEND_DIR, None)
         py = _walk(REPO_ROOT, (".py",)) if self.reload_py else {}
+        since = float(os.environ.get(CHILD_ENV + "_SINCE") or 0)
+        now = time.time()
+        if since and any(since < m <= now for m in py.values()):
+            py = {}  # a file changed while this child was booting; restart once more
         while True:
             time.sleep(POLL_SECONDS)
             new_fe = {k: v for k, v in _walk(FRONTEND_DIR, None).items() if not k.endswith((".py", ".pyc"))}
