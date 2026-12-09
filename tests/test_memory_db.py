@@ -198,7 +198,7 @@ def test_bundled_memq_is_in_sync_with_sources():
 
 def test_origin_trust_projected():
     c = seed.build_round1()
-    c.execute("UPDATE facts SET origin='doc', trust='high' WHERE id='svc.frontend.owner@2026-01-01'")
+    c.execute("UPDATE facts SET origin='doc', trust='verified' WHERE id='svc.frontend.owner@2026-01-01'")
     c2 = memory_db.load(memory_db.to_md_store(c), "2026-01-15")
     r = c2.execute("SELECT origin, trust FROM facts WHERE id='svc.frontend.owner@2026-01-01'").fetchone()
-    assert (r["origin"], r["trust"]) == ("doc", "high")
+    assert (r["origin"], r["trust"]) == ("doc", "verified")

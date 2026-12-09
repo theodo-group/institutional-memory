@@ -59,8 +59,8 @@ note: Doc says "Effective January 2026"; onboarding handbook agrees.
 | `conflict_with` | optional | Comma-separated ids of same-authority facts this one unresolvably disagrees with |
 | `scope` | optional | `org` (default), or `<kind>:<name>` such as `tenant:acme` or `team:sre` |
 | `note` | optional | Free text |
-| `origin` | optional | `doc` \| `user` \| `session` \| `system`. Where the claim came from. Missing means unknown, treated as low trust for promotion |
-| `trust` | optional | `high` \| `medium` \| `low`. Derived from origin and authority when absent (`curator/provenance.py`) |
+| `origin` | optional (agent writes it) | `doc` \| `user` \| `session` \| `system`, meaning how the claim entered memory. Missing means unknown, which is treated as unverified for promotion |
+| `trust` | optional (curator only) | `verified` \| `unverified` \| `untrusted`. The curator computes it from origin, authority and a check against the source, and only the deep pass writes it. The agent never writes it. `confidence` is separate and unchanged |
 | `entity` | optional | `kind:slug` the fact is about, e.g. `person:yuki-tanaka`, `service:payment-service`. Used by the SQLite projection |
 | `predicate` | optional | Lowercase relation word, e.g. `holds-role`, `owns`, `on-leave` |
 | `object_ref` | optional | `kind:slug` target, e.g. `role:head-of-engineering`, `team:sre` |

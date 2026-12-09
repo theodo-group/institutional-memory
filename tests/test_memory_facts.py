@@ -529,3 +529,16 @@ def test_continuation_line_starting_with_hash_is_kept():
     facts, errors = parse_file("/a.md", text)
     assert not errors
     assert facts[0].claim == "Requests go through #sre-access-requests in Slack."
+
+
+def test_origin_and_trust_values():
+    facts, errors = parse_file("/a.md", block(subject="s.a", origin="doc", trust="verified"))
+    assert errors == [] and (facts[0].origin, facts[0].trust) == ("doc", "verified")
+    facts, errors = parse_file("/a.md", block(subject="s.a", trust="high"))
+    assert facts == [] and "invalid trust" in errors[0].message
+
+
+def test_prompt_forbids_agent_trust():
+    from prompts import SYSTEM_PROMPT
+
+    assert "Never write `trust`" in SYSTEM_PROMPT

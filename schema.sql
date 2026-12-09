@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS facts (
   predicate     TEXT,
   object_ref    TEXT REFERENCES entities(id),
   origin        TEXT CHECK (origin IN ('doc','user','session','system')),
-  trust         TEXT CHECK (trust IN ('high','medium','low')),
+  trust         TEXT CHECK (trust IN ('verified','unverified','untrusted')),
   path          TEXT,
   line          INTEGER,
   conflict_with TEXT REFERENCES facts(id) DEFERRABLE INITIALLY DEFERRED,

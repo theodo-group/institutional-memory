@@ -24,7 +24,7 @@ AUTHORITY_RANK: dict[str, int] = {
 STATUSES = ("active", "superseded", "retracted")
 CONFIDENCES = ("high", "medium", "low")
 ORIGINS = ("user", "session", "doc", "system")
-TRUSTS = ("high", "medium", "low")
+TRUSTS = ("verified", "unverified", "untrusted")
 
 REQUIRED_KEYS = ("id", "subject", "claim", "status")
 PROVENANCE_KEYS = ("source", "authority", "effective_from", "observed_at")
