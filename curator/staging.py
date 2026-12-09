@@ -256,7 +256,7 @@ class MemoryStoreIO:
     def write(self, path: str, content: str, *, expected: str | None = None) -> str:
         mem = self.client.beta.memory_stores.memories
         if path not in self._ids:
-            self.read_all(prefix=path)
+            self.read_all(prefix=path.rsplit("/", 1)[0] + "/")
         if path in self._ids:
             kwargs: dict[str, Any] = {"memory_store_id": self.store_id, "content": content}
             if expected is not None:

@@ -1,4 +1,5 @@
 import hashlib
+import re
 from dataclasses import dataclass
 from datetime import date
 from types import SimpleNamespace
@@ -50,6 +51,7 @@ class FakeMemories:
         self._n = 0
 
     def list(self, store_id, path_prefix="/", view="full", limit=20, **_):
+        assert re.fullmatch(r"(/([^/ ]+/)*)?", path_prefix), path_prefix
         return [m for m in self.stores.setdefault(store_id, {}).values() if m.path.startswith(path_prefix)]
 
     def retrieve(self, memory_id, memory_store_id, **_):
