@@ -9,3 +9,4 @@ outputs/
 .file_cache.json
 .curator_agent_id
 __pycache__/
+snapshots/
