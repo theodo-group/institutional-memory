@@ -222,6 +222,20 @@ def run_scenario(
     return result
 
 
+JUDGED_FIELDS = ("answer_score", "rubric", "judge_summary", "precision")
+
+
+def carry_judgments(result: dict[str, Any], previous: dict[str, Any]) -> None:
+    """Copy LLM-judged fields from a previous run so --rescore --no-judge only recomputes deterministic metrics."""
+    prev = {s["id"]: s for s in previous.get("sessions", [])}
+    for s in result.get("sessions", []):
+        for key in JUDGED_FIELDS:
+            if key in prev.get(s["id"], {}) and key not in s:
+                s[key] = prev[s["id"]][key]
+    if "judge" in previous.get("usage", {}):
+        result.setdefault("usage", {})["judge"] = previous["usage"]["judge"]
+
+
 class ReplayBackend:
     """Re-score a previous run from its raw/ snapshots without calling the agent."""
 

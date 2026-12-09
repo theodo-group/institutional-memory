@@ -40,6 +40,13 @@ def check_thresholds(result: dict[str, Any], thresholds: dict[str, Any], expecte
         checks.append(_check(
             "stale_fact_rate", last["stale"]["stale_fact_rate"], "<=", thresholds.get("stale_fact_rate_max"), last["id"],
         ))
+        if len(ledger_sessions) >= 2 and thresholds.get("stale_fact_rate_increase_max") is not None:
+            before = ledger_sessions[-2]["stale"]["stale_fact_rate"] or 0.0
+            after = last["stale"]["stale_fact_rate"]
+            checks.append(_check(
+                "stale_fact_rate_increase", None if after is None else round(after - before, 4), "<=",
+                thresholds["stale_fact_rate_increase_max"], f"{ledger_sessions[-2]['id']}->{last['id']}",
+            ))
         checks.append(_check(
             "conflict_recall", last["conflicts"]["conflict_recall"], ">=", thresholds.get("conflict_recall_min"),
             last["id"],

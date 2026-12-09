@@ -5,6 +5,7 @@ Multi-session memory eval suite.
     .venv/bin/python -m evals.run --all
     .venv/bin/python -m evals.run --validate               # offline: load every scenario/rubric/ledger
     .venv/bin/python -m evals.run --rescore evals/results/<ts>   # re-judge saved answers + stores
+    .venv/bin/python -m evals.run --rescore evals/results/<ts> --no-judge   # recompute memory metrics, keep judgments
 
 Each scenario provisions its OWN prefixed agent, environment and memory stores via session_runner.provision()
 and tears them down afterwards (--keep-resources to keep them). Exit code 1 if any threshold in
@@ -24,7 +25,7 @@ from typing import Any
 
 from evals import report
 from evals import spec as sp
-from evals.harness import ReplayBackend, RunOutcome, run_scenario
+from evals.harness import ReplayBackend, RunOutcome, carry_judgments, run_scenario
 from evals.judge import JUDGE_MODEL, AnthropicJudge
 
 RESULTS_DIR = sp.EVALS_DIR / "results"
@@ -177,6 +178,8 @@ def main(argv: list[str] | None = None) -> int:
             prefix = f"eval-{scenario.name}-{run_id}"
             r = run_scenario(scenario, backend=backend, judge=judge, today=today, prefix=prefix,
                              precision_k=args.precision_sample, raw_dir=rec_raw, log=log)
+            if previous is not None and judge is None:
+                carry_judgments(r, prev)
             r["checks"] = report.check_thresholds(r, sp.thresholds_for(thresholds, scenario.name),
                                                   len(scenario.sessions))
             r["passed"] = report.passed(r["checks"])
