@@ -1,0 +1,21 @@
+tests/test_curator_provenance.py
+  s_2a913f5c2b0305::t_3e572ebfc36ea7 74
+curator/provenance.py
+  s_2a913f5c2b0305::t_3e572ebfc36ea7 43-46,53,60,82,114-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8031a3d0e6eaf671e1e90d06f7569f2e5dc80126",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
