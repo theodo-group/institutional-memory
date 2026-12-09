@@ -1,0 +1,20 @@
+frontend/panels/curator.js
+  s_2a913f5c2b0305::t_a877b54d9866bc 17
+  s_2a913f5c2b0305::t_5a488fc2df7b40 1-16,18-368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a5cb2d9de2ae7770d076ed860cc1f41a31aca9a",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
