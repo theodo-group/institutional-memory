@@ -56,6 +56,7 @@ note: Doc says "Effective January 2026"; onboarding handbook agrees.
 | `valid_until` | optional | `YYYY-MM-DD`, **exclusive**, or `open`. "through 2026-06-30" is written `2026-07-01` |
 | `confidence` | optional | `high` \| `medium` \| `low` |
 | `superseded_by` | optional | Id of the successor, or `none` |
+| `conflict_with` | optional | Comma-separated ids of same-authority facts this one unresolvably disagrees with |
 | `scope` | optional | `org` (default), or `<kind>:<name>` such as `tenant:acme` or `team:sre` |
 | `note` | optional | Free text |
 | `entity` | optional | `kind:slug` the fact is about, e.g. `person:yuki-tanaka`, `service:payment-service`. Used by the SQLite projection |
@@ -72,7 +73,7 @@ A fact is **true on day d** when `effective_from <= d < valid_until` and its sta
 2. **Supersede.** Edit the old block: set `status: superseded`, `valid_until: <new effective_from>` and `superseded_by: <new id>`. Then add the new block with the same subject. Never delete a block.
 3. **Dropped, not replaced.** Sometimes a superseding document is silent on something the old one said. For example, the 2026-05-15 policy does not mention the 24h urgent exception. In that case, supersede the old fact with a fact on the same subject whose claim starts with `UNCLEAR:`, with `confidence: low`.
 4. **Expiry.** An `active` fact with `valid_until <= today` has expired, for example "on leave through July 2026" read on 2026-12-09. Supersede it with the current state.
-5. **Same-authority conflict.** Two sources of the same authority disagree, and nothing (no effective date, no explicit "supersedes") says which is newer. Keep both facts active, give each a `note: CONFLICT with <other id>`, and give the more conservative reading in the answer.
+5. **Same-authority conflict.** Two sources of the same authority disagree, and nothing (no effective date, no explicit "supersedes") says which is newer. Keep both facts active, give each a `conflict_with: <other id>` (the legacy `note: CONFLICT with <id>` is still accepted), and give the more conservative reading in the answer.
 6. **Retraction.** A fact found to be wrong gets `status: retracted` and a reason in `note`.
 
 ## Validator (`memory_facts.validate(facts, today)`)
@@ -85,7 +86,8 @@ A fact is **true on day d** when `effective_from <= d < valid_until` and its sta
 | `missing_superseded_by` | error | `status: superseded` with no successor |
 | `inconsistent_status` | error/warning | An active fact names a successor, a superseded fact has no `valid_until`, or the window is empty |
 | `conflicting_active` | error | Two active facts share a subject and scope, and their windows overlap. This is what overwrite-by-append looks like |
-| `flagged_conflict` | warning | Like `conflicting_active`, but both facts carry `note: CONFLICT with <id>`. This is a known same-authority disagreement that the agent kept on purpose (rule 6) |
+| `flagged_conflict` | warning | Like `conflicting_active`, but at least one of the two names the other in `conflict_with` (or the legacy `note: CONFLICT with <id>`). This is a known same-authority disagreement that the agent kept on purpose (rule 6) |
+| `dangling_conflict_with` | warning | `conflict_with` names an id that does not exist |
 | `expired_active` | error | Still active, but `valid_until <= today` |
 | `authority_inversion` | error | A fact was superseded by a lower-authority fact |
 | `supersession_gap` | warning | The predecessor's `valid_until` differs from the successor's `effective_from` |

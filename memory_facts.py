@@ -27,7 +27,7 @@ CONFIDENCES = ("high", "medium", "low")
 REQUIRED_KEYS = ("id", "subject", "claim", "status")
 PROVENANCE_KEYS = ("source", "authority", "effective_from", "observed_at")
 RELATION_KEYS = ("entity", "predicate", "object_ref")
-OPTIONAL_KEYS = ("valid_until", "confidence", "superseded_by", "scope", "note") + RELATION_KEYS
+OPTIONAL_KEYS = ("valid_until", "confidence", "superseded_by", "conflict_with", "scope", "note") + RELATION_KEYS
 ALL_KEYS = REQUIRED_KEYS + PROVENANCE_KEYS + OPTIONAL_KEYS
 
 NULL_VALUES = {"", "none", "null", "open", "-", "n/a"}
@@ -38,6 +38,7 @@ SCOPE_RE = re.compile(r"^[a-z]+(:[a-z0-9._-]+)?$")
 REF_RE = re.compile(r"^[a-z]+:[a-z0-9._-]+$")
 PREDICATE_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LEGACY_CONFLICT_RE = re.compile(r"CONFLICT with ([a-z0-9][a-z0-9._@-]*[a-z0-9])")
 KV_RE = re.compile(r"^([a-z_]+)\s*:\s?(.*)$")
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([^\s`]*)\s*$")
 
@@ -62,6 +63,11 @@ class Fact:
     entity: str | None = None
     predicate: str | None = None
     object_ref: str | None = None
+    conflict_with: str | None = None
+
+    @property
+    def conflict_ids(self) -> list[str]:
+        return [x.strip() for x in (self.conflict_with or "").split(",") if x.strip()]
 
     @property
     def authority_rank(self) -> int:
@@ -223,6 +229,18 @@ def _parse_block(block: _Block, errors: list[ParseError]) -> Fact | None:
                 ok = False
         relation[key] = v
 
+    conflict_with = get("conflict_with")
+    if conflict_with is not None:
+        ids = [x.strip() for x in conflict_with.split(",") if x.strip()]
+        bad = [x for x in ids if not ID_RE.match(x)]
+        if bad or not ids:
+            err(line_of("conflict_with"), f"invalid conflict_with {conflict_with!r} (comma-separated fact ids)")
+            ok = False
+        conflict_with = ", ".join(ids)
+    elif get("note"):
+        legacy = LEGACY_CONFLICT_RE.findall(get("note"))
+        conflict_with = ", ".join(legacy) or None
+
     dates: dict[str, date | None] = {}
     for key in ("effective_from", "valid_until", "observed_at"):
         v = get(key)
@@ -254,6 +272,7 @@ def _parse_block(block: _Block, errors: list[ParseError]) -> Fact | None:
         path=block.path,
         note=get("note"),
         line=block.line,
+        conflict_with=conflict_with,
         **relation,
     )
 
@@ -393,6 +412,10 @@ def validate(facts: list[Fact], today: date) -> list[Issue]:
                         f"valid_until {f.valid_until} != successor effective_from {succ.effective_from}",
                     )
 
+        for cid in f.conflict_ids:
+            if cid not in by_id:
+                add("dangling_conflict_with", "warning", f, f"conflict_with {cid!r} not found")
+
         if f.status == "active" and f.valid_until is not None and f.valid_until <= today:
             add("expired_active", "error", f, f"still active but expired on {f.valid_until} (today {today})")
 
@@ -408,7 +431,7 @@ def validate(facts: list[Fact], today: date) -> list[Issue]:
         for i, a in enumerate(group):
             for b in group[i + 1 :]:
                 if _overlaps(a, b):
-                    flagged = all("CONFLICT" in (x.note or "") for x in (a, b))
+                    flagged = b.id in a.conflict_ids or a.id in b.conflict_ids
                     add(
                         "flagged_conflict" if flagged else "conflicting_active",
                         "warning" if flagged else "error",
@@ -438,6 +461,7 @@ def render_fact(f: Fact) -> str:
         f"confidence: {f.confidence or 'none'}",
         f"status: {f.status}",
         f"superseded_by: {f.superseded_by or 'none'}",
+        *([f"conflict_with: {f.conflict_with}"] if f.conflict_with else []),
         f"scope: {f.scope}",
     ]
     for key in RELATION_KEYS:

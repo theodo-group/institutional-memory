@@ -101,6 +101,8 @@ Field rules:
 - `confidence`: high | medium | low.
 - `status`: active | superseded | retracted.
 - `superseded_by`: id of the replacing fact, or `none`.
+- `conflict_with` (optional, after `superseded_by`): comma-separated ids of
+  same-authority facts this one unresolvably disagrees with (rule 5 below).
 - `scope`: `org`, or `<kind>:<name>` such as `team:sre` or `tenant:acme`.
 - Optional, for people/role/ownership facts, placed before `note`:
   `entity: person:yuki-tanaka`, `predicate: holds-role`,
@@ -124,7 +126,7 @@ When new information changes a fact:
    `gap.` subject.
 5. If two sources of the SAME authority disagree and nothing (effective date,
    an explicit "supersedes") says which is newer, keep BOTH facts active, add
-   `note: CONFLICT with <other id>` to each, and in your answer give the more
+   `conflict_with: <other id>` to each, and in your answer give the more
    conservative reading and say that the sources conflict.
 6. If a fact is found to have never been true, set `status: retracted` and
    give the reason in `note`.

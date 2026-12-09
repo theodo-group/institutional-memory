@@ -261,14 +261,42 @@ def test_overwrite_without_supersession_is_conflict():
     assert kinds(validate(facts, TODAY)) == ["conflicting_active"]
 
 
-def test_conflict_flagged_in_notes_is_a_warning():
-    text = block(subject="s.a", claim="x", note="CONFLICT with s.a@2026-01-01b", id="s.a@2026-01-01a") + block(
+def test_conflict_with_key_is_a_flagged_warning():
+    text = block(subject="s.a", claim="x", id="s.a@2026-01-01a", conflict_with="s.a@2026-01-01b") + block(
+        subject="s.a", claim="y", id="s.a@2026-01-01b", conflict_with="s.a@2026-01-01a"
+    )
+    facts, errors = parse_file("/a.md", text)
+    assert errors == []
+    assert facts[0].conflict_ids == ["s.a@2026-01-01b"]
+    issues = validate(facts, TODAY)
+    assert kinds(issues) == ["flagged_conflict"] and issues[0].severity == "warning"
+    again, _ = parse_file("/x.md", "\n".join(render_fact(f) for f in facts))
+    assert [f.conflict_with for f in again] == ["s.a@2026-01-01b", "s.a@2026-01-01a"]
+
+
+def test_conflict_with_one_side_is_enough():
+    text = block(subject="s.a", claim="x", id="s.a@2026-01-01a", conflict_with="s.a@2026-01-01b") + block(
+        subject="s.a", claim="y", id="s.a@2026-01-01b"
+    )
+    facts, _ = parse_file("/a.md", text)
+    assert kinds(validate(facts, TODAY)) == ["flagged_conflict"]
+
+
+def test_legacy_conflict_note_still_flags():
+    text = block(subject="s.a", claim="x", note="CONFLICT with s.a@2026-01-01b.", id="s.a@2026-01-01a") + block(
         subject="s.a", claim="y", note="CONFLICT with s.a@2026-01-01a", id="s.a@2026-01-01b"
     )
     facts, errors = parse_file("/a.md", text)
     assert errors == []
-    issues = validate(facts, TODAY)
-    assert kinds(issues) == ["flagged_conflict"] and issues[0].severity == "warning"
+    assert facts[0].conflict_with == "s.a@2026-01-01b"
+    assert kinds(validate(facts, TODAY)) == ["flagged_conflict"]
+
+
+def test_conflict_with_errors():
+    facts, errors = parse_file("/a.md", block(subject="s.a", conflict_with="Not An Id"))
+    assert facts == [] and "invalid conflict_with" in errors[0].message
+    facts, _ = parse_file("/a.md", block(subject="s.a", conflict_with="s.zzz@2026-01-01"))
+    assert kinds(validate(facts, TODAY)) == ["dangling_conflict_with"]
 
 
 def test_bounded_active_facts_do_not_conflict():
