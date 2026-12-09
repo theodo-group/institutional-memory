@@ -23,6 +23,7 @@ class CuratorConfig:
     session_ids: list[str] = field(default_factory=list)
     dry_run: bool = False
     approve: str = "auto"
+    accept: list[str] = field(default_factory=list)
     light_model: str = LIGHT_MODEL
     rem_model: str = REM_MODEL
     use_llm: bool = True
@@ -115,7 +116,9 @@ def main(argv: list[str] | None = None) -> CuratorResult:
     parser.add_argument("--environment-id", help="reuse an environment for the curator sessions")
     parser.add_argument("--dry-run", action="store_true", help="stage and guard, but write nothing to the target store")
     parser.add_argument("--approve", choices=("auto", "manual"), default="auto",
-                        help="auto: guard decides; manual: only apply proposals already marked accepted in staging")
+                        help="auto: gates + guard decide; manual: only apply the ids passed with --accept")
+    parser.add_argument("--accept", nargs="*", default=[],
+                        help="proposal ids a human approved (bypasses needs-review, never the guard)")
     parser.add_argument("--run-id", help="resume an existing run (skips light/rem if --deep-only)")
     parser.add_argument("--deep-only", action="store_true", help="only run the deep pass on an existing --run-id")
     parser.add_argument("--no-llm", action="store_true", help="deterministic passes only (no curator sessions)")
@@ -133,7 +136,7 @@ def main(argv: list[str] | None = None) -> CuratorResult:
         prefix=args.prefix, scope=args.scope, target_store_id=target,
         staging_store_id=ensure_staging_store(client, args.prefix, args.scope),
         run_id=args.run_id or new_run_id(), today=args.today or date.today(),
-        session_ids=args.sessions, dry_run=args.dry_run, approve=args.approve,
+        session_ids=args.sessions, dry_run=args.dry_run, approve=args.approve, accept=args.accept,
         light_model=args.light_model, rem_model=args.rem_model, use_llm=not args.no_llm,
         environment_id=args.environment_id, max_cost_cents=args.max_cost_cents,
     )

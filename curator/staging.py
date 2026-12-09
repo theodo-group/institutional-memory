@@ -6,6 +6,7 @@ import re
 import uuid
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Iterable, Protocol
 
 from memory_facts import Fact, parse_file, render_fact
@@ -15,6 +16,8 @@ OPS = ("add", "supersede", "retract", "merge", "summary", "promote", "prune")
 STATUSES = ("staged", "accepted", "rejected", "applied")
 WRITE_OPS = ("add", "supersede", "retract", "merge", "promote")
 PROPOSALS_DIR = "/proposals"
+MANIFEST_DIR = Path(__file__).resolve().parent.parent / "snapshots" / "curator-runs"
+PYTHON_ONLY_FLAGS = ("exact-duplicate", "same-claim", "needs-review", "append-only-fallback")
 RUNS_DIR = "/runs"
 
 _META_FENCE = "proposal"
@@ -56,6 +59,7 @@ class Proposal:
     fact_id: str | None = None
     subject: str | None = None
     _facts: list[Fact] | None = field(default=None, init=False, repr=False, compare=False)
+    _source_sha: str | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.op not in OPS:
@@ -272,12 +276,59 @@ class MemoryStoreIO:
         return action
 
 
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _manifest_path(run_id: str) -> Path:
+    return MANIFEST_DIR / f"{_slug(run_id)}.json"
+
+
+def load_manifest(run_id: str) -> set[str]:
+    try:
+        return set(json.loads(_manifest_path(run_id).read_text()))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return set()
+
+
+def _record(run_id: str, shas: Iterable[str]) -> None:
+    path = _manifest_path(run_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sorted(load_manifest(run_id) | set(shas)), indent=1))
+
+
 def save_proposals(io: StoreIO, proposals: Iterable[Proposal]) -> list[str]:
-    paths = []
+    """Python-side writes. Each saved file's sha goes into a LOCAL manifest the LLM sessions cannot reach."""
+    paths, by_run = [], {}
     for p in proposals:
-        io.write(p.path, p.to_markdown())
+        text = p.to_markdown()
+        io.write(p.path, text)
+        p._source_sha = _sha(text)
+        by_run.setdefault(p.run_id, []).append(p._source_sha)
         paths.append(p.path)
+    for run_id, shas in by_run.items():
+        _record(run_id, shas)
     return paths
+
+
+def is_python_authored(p: Proposal) -> bool:
+    return p._source_sha is not None and p._source_sha in load_manifest(p.run_id)
+
+
+def sanitize_untrusted(p: Proposal, phase: str | None = None) -> Proposal:
+    """Strip every trust-bearing field an LLM could have written into a staging file."""
+    p.origin, p.trust = "session", None
+    p.flags = [f for f in p.flags if f not in PYTHON_ONLY_FLAGS]
+    for f in p.facts:
+        f.origin, f.trust = None, None
+    p.sync_blocks()
+    if p.status != "rejected":
+        p.status = "staged"
+    if phase and not p.id.startswith(f"{phase}-") and p.status != "rejected":
+        p.status, p.reason = "rejected", f"LLM-authored file name must start with '{phase}-'"
+    if p.id.startswith("deep-") and p.status != "rejected":
+        p.status, p.reason = "rejected", "only Python writes deep- proposals"
+    return p
 
 
 def load_proposals(io: StoreIO, run_id: str, **defaults: Any) -> list[Proposal]:
@@ -290,6 +341,8 @@ def load_proposals(io: StoreIO, run_id: str, **defaults: Any) -> list[Proposal]:
         except (TypeError, ValueError) as exc:
             p = Proposal(op="add", run_id=run_id, status="rejected", reason=f"unreadable proposal file: {exc}",
                          evidence={"file": path}, **{k: v for k, v in defaults.items() if k in ("phase", "scope", "target_store_id")})
+        p.run_id = run_id
+        p._source_sha = _sha(text)
         stem = path.rsplit("/", 1)[-1][:-3]
         if p.id != stem:
             p.evidence.setdefault("declared_id", p.id)

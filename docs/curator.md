@@ -4,7 +4,7 @@ The old curator (one Haiku agent with read/write access, "prune anything older t
 
 ```bash
 python -m curator.run --prefix im --scope org --sessions sesn_... [--dry-run] [--approve auto|manual] [--no-llm] [--today 2026-12-09]
-python -m curator.run --prefix im --scope tenant:acme --run-id <id> --deep-only     # re-apply after a human edits proposals
+python -m curator.run --prefix im --scope tenant:acme --run-id <id> --deep-only --accept <proposal ids>   # human-approved re-apply
 python stretch_memory_curator.py --scope org --sessions sesn_...                     # same, targets the .stores.json stores
 ```
 
@@ -61,7 +61,7 @@ Models are set with `--light-model` / `--rem-model` or `CURATOR_LIGHT_MODEL` / `
 | prune | The block moves to `/archive.md`, so history is kept |
 | summary | Upserts a `## <entity>` section in `/themes.md`, which is derived and not a source. Fenced blocks are refused |
 
-Status lifecycle: `staged` -> `accepted` (the gates pass) -> `applied` (written). Any gate failure makes it `rejected`. In `--approve manual`, only proposals a human has set to `accepted` in the staging store are applied. Re-run with `--deep-only --run-id`.
+Status lifecycle: `staged` -> `accepted` (the gates pass) -> `applied` (written). Any gate failure makes it `rejected`. In `--approve manual`, only the ids passed with `--accept` are applied: `python -m curator.run ... --run-id <id> --deep-only --approve manual --accept <proposal ids>`.
 
 ## Safety guarantees
 
@@ -69,9 +69,9 @@ Status lifecycle: `staged` -> `accepted` (the gates pass) -> `applied` (written)
 2. **One writer.** Only `curator.deep.write_changes` calls `memories.create/update`. No code path calls `memories.delete`. `apply_proposal` raises an error if a file would disappear.
 3. **Every write passes `curator.safety.guard`.** Each accepted proposal is applied to an in-memory copy and checked with `guard(before, after, today)`. The guard rejects deleted facts, dropped sources, more `validate()` errors and more parse errors. When the guard rejects a proposal, `append_only_fallback` tries to keep only the additive and status-transition parts, and those must pass the guard too.
 4. **Provenance gate.** `supersede` must pass `curator.provenance.adjudicate`: doc origin, trust above low, authority at least that of the old fact, and a newer date. An `add` that contradicts an active fact is refused and has to be proposed as a supersede.
-5. **Human review for risky ops in auto mode.** LLM-proposed `retract`, non-deterministic `merge` and advisory usage `promote` stay `staged` with the `needs-review` flag.
+5. **Human review for risky ops in auto mode.** Some proposals stay `staged` with the `needs-review` flag until a human passes their id with `--accept`: LLM-proposed `retract`, non-deterministic `merge`, advisory usage `promote`, and any `add` that `filter_promotable` flags (an untrusted origin such as `user@` or session inference).
 6. **Recoverable.** Before writing, `curator.safety.snapshot` saves the whole store locally under `snapshots/<store_id>/`. `curator.safety.restore` rolls back to it. Writes use a `content_sha256` precondition, so a concurrent agent write makes the deep pass fail instead of overwriting it.
-7. **No self-approval.** In auto mode the deep pass resets every `accepted` status in staging back to `staged`, so its own gates decide. Light and REM both have the staging store `read_write`, so REM could edit light proposals. Manual mode trusts whatever status is in staging, so a human should review the files before running `--deep-only`.
+7. **No self-approval.** A `status: accepted` read from staging is never trusted. Every proposal file Python saves (dedupe merges, deterministic summaries, sanitised LLM proposals) has its sha256 recorded in a local manifest, `snapshots/curator-runs/<run_id>.json`, which the curator sessions cannot reach. Any file whose sha is not in the manifest is treated as LLM-authored: `origin` is forced to `session`, `trust` and fact-level origin and trust are cleared, the Python-only flags (`exact-duplicate`, `same-claim`, ...) are stripped, and the status goes back to `staged`. A `deep-` id, or an id without the session's own phase prefix, is rejected. This covers REM editing light proposals as well. Human approval goes on the command line (`--accept <id> ...`, with `--approve manual` to apply only those ids), never into staging. `--accept` lifts the needs-review gate only. It never lifts the provenance or guard checks.
 8. **Auditable.** Each run leaves its proposals with their final status and reason, plus `/runs/<run_id>/apply-report.md` (applied, fallback, rejected, skipped, writes, fact count and validator errors before and after), in the staging store.
 
 ## Tests

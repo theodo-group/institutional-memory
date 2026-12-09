@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from curator.staging import MemoryStoreIO, PROPOSALS_DIR, Proposal, load_proposals, save_proposals
+from curator.staging import (MemoryStoreIO, PROPOSALS_DIR, Proposal, is_python_authored, load_proposals,
+                             sanitize_untrusted, save_proposals)
 
 TRANSCRIPTS_MOUNT_DIR = "/mnt/session/uploads/transcripts"
 
@@ -130,26 +131,24 @@ def run_curator_session(client: Any, cfg: Any, *, phase: str, model: str, system
 
 
 def collect_staged(staging_io: MemoryStoreIO, cfg: Any, phase: str) -> list[Proposal]:
-    """Normalise what the LLM wrote: phase/run/scope/target are set by Python, status is forced to staged."""
+    """Normalise what the LLM wrote: anything Python did not save itself is sanitised and forced to staged."""
     out: list[Proposal] = []
     for p in load_proposals(staging_io, cfg.run_id):
-        if not p.id.startswith(f"{phase}-"):
-            if not p.id.startswith(("light-", "rem-", "deep-")) and p.status != "rejected":
-                p.status, p.reason = "rejected", f"file name must start with '{phase}-'"
-                out.append(p)
+        if is_python_authored(p):
             continue
-        p.phase, p.run_id, p.scope, p.target_store_id = phase, cfg.run_id, cfg.scope, cfg.target_store_id
+        sanitize_untrusted(p, phase)
+        p.phase = phase if p.id.startswith(f"{phase}-") else p.phase
+        p.run_id, p.scope, p.target_store_id = cfg.run_id, cfg.scope, cfg.target_store_id
         if p.status != "rejected":
-            p.status = "staged"
-        errors = p.parse_errors()
-        if p.op in ("add", "supersede", "merge", "promote") and not p.fact_blocks:
-            errors.append(f"{p.op} proposal has no fact blocks")
-        if p.op in ("supersede", "retract", "merge") and not p.replaces:
-            errors.append(f"{p.op} proposal has no replaces ids")
-        if p.op == "summary" and not p.body:
-            errors.append("summary proposal has no body")
-        if errors:
-            p.status, p.reason = "rejected", "; ".join(errors)[:500]
+            errors = p.parse_errors()
+            if p.op in ("add", "supersede", "merge", "promote") and not p.fact_blocks:
+                errors.append(f"{p.op} proposal has no fact blocks")
+            if p.op in ("supersede", "retract", "merge") and not p.replaces:
+                errors.append(f"{p.op} proposal has no replaces ids")
+            if p.op == "summary" and not p.body:
+                errors.append("summary proposal has no body")
+            if errors:
+                p.status, p.reason = "rejected", "; ".join(errors)[:500]
         out.append(p)
     save_proposals(staging_io, out)
-    return out
+    return [p for p in out if p.id.startswith(f"{phase}-")]

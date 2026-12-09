@@ -4,10 +4,11 @@ import re
 from dataclasses import replace
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from memory_facts import Fact, _iter_blocks, parse_store, render_fact, supersede, validate
-from curator.staging import ApplyReport, PHASES, Proposal, load_proposals, save_proposals, save_report
+from curator.staging import (ApplyReport, PHASES, Proposal, is_python_authored, load_proposals, sanitize_untrusted,
+                             save_proposals, save_report)
 
 ARCHIVE_PATH = "/archive.md"
 THEMES_PATH = "/themes.md"
@@ -124,10 +125,10 @@ def apply_proposal(files: dict[str, str], p: Proposal, today: date) -> dict[str,
     elif p.op == "merge":
         if "exact-duplicate" in p.flags:
             for fid in p.replaces:
-                copies = index.get(fid, [])
-                if len({render_fact(c) for c in copies}) != 1:
+                if len({render_fact(c) for c in index.get(fid, [])}) != 1:
                     raise ApplyError(f"copies of {fid} are no longer identical")
-                for dup in sorted(copies[1:], key=lambda c: (c.path, -c.line)):
+                while len(index.get(fid, [])) > 1:
+                    dup = index[fid][-1]
                     after[dup.path] = _splice(after[dup.path], dup, None)
                     index = _by_id(after)
         else:
@@ -193,7 +194,7 @@ def _index_rows(files: dict[str, str], before: dict[str, str], today: date) -> d
     return files
 
 
-def _provenance_gate(p: Proposal, existing: list[Fact], today: date) -> tuple[bool, str]:
+def _provenance_gate(p: Proposal, existing: list[Fact], today: date, human_ok: bool = False) -> tuple[bool, str]:
     try:
         from curator import provenance
     except ImportError:
@@ -212,8 +213,10 @@ def _provenance_gate(p: Proposal, existing: list[Fact], today: date) -> tuple[bo
     if p.op in ("add", "promote"):
         _, flagged = provenance.filter_promotable([p], existing, today)
         contradicts = [fl for fl in p.flags if fl.startswith(provenance.CONTRADICTS_PREFIX)]
-        if flagged and contradicts:
+        if contradicts:
             return False, f"provenance: add contradicts existing {', '.join(contradicts)}; needs a supersede"
+        if flagged and not human_ok:
+            return False, f"{NEEDS_REVIEW}: untrusted origin {p.facts[0].origin}/{p.facts[0].trust}; a human must --accept it"
     return True, ""
 
 
@@ -263,7 +266,7 @@ def _needs_review(p: Proposal) -> str | None:
 
 
 def decide(proposals: list[Proposal], files: dict[str, str], today: date, *, approve: str = "auto",
-           report: ApplyReport | None = None, guard: Any = None, fallback: Any = None) -> tuple[dict[str, str], list[Proposal]]:
+           accept: Iterable[str] = (), report: ApplyReport | None = None, guard: Any = None, fallback: Any = None) -> tuple[dict[str, str], list[Proposal]]:
     """Run proposals through gates and the safety guard, one at a time, on an in-memory copy. Returns final files."""
     if guard is None or fallback is None:
         from curator import safety
@@ -272,15 +275,16 @@ def decide(proposals: list[Proposal], files: dict[str, str], today: date, *, app
     report = report or ApplyReport(run_id="", scope="", target_store_id="")
     current = dict(files)
     accepted: list[Proposal] = []
+    human_ok = set(accept)
     for p in sorted(proposals, key=lambda p: (PHASES.index(p.phase) if p.phase in PHASES else 9,
                                               OP_ORDER.index(p.op) if p.op in OP_ORDER else 9, p.id)):
         if p.status in ("rejected", "applied"):
             report.skipped[p.id] = f"already {p.status}: {p.reason}"[:300]
             continue
-        if approve == "manual" and p.status != "accepted":
-            report.skipped[p.id] = "awaiting manual approval"
+        if approve == "manual" and p.id not in human_ok:
+            report.skipped[p.id] = "awaiting manual approval (--accept <id>)"
             continue
-        if approve == "auto" and p.status != "accepted":
+        if p.id not in human_ok:
             why = _needs_review(p)
             if why:
                 if NEEDS_REVIEW not in p.flags:
@@ -289,7 +293,13 @@ def decide(proposals: list[Proposal], files: dict[str, str], today: date, *, app
                 report.skipped[p.id] = why
                 continue
         facts, _ = parse_store(current)
-        ok, why = _provenance_gate(p, facts, today)
+        ok, why = _provenance_gate(p, facts, today, human_ok=p.id in human_ok)
+        if not ok and why.startswith(NEEDS_REVIEW):
+            if NEEDS_REVIEW not in p.flags:
+                p.flags.append(NEEDS_REVIEW)
+            p.reason = why
+            report.skipped[p.id] = why
+            continue
         if not ok:
             p.status, p.reason = "rejected", why
             report.rejected[p.id] = why
@@ -336,14 +346,16 @@ def run(client: Any, cfg: Any, target_io: Any, staging_io: Any) -> tuple[list[Pr
     proposals = load_proposals(staging_io, cfg.run_id, scope=cfg.scope, target_store_id=cfg.target_store_id)
     for p in proposals:
         p.scope, p.target_store_id = cfg.scope, cfg.target_store_id
-        if cfg.approve == "auto" and p.status == "accepted":
+        if not is_python_authored(p):
+            sanitize_untrusted(p)
+        if p.status == "accepted":
             p.status = "staged"
     usage_props = _usage(cfg, before)
     proposals += [u for u in usage_props if u.id not in {p.id for p in proposals}]
     facts, _ = parse_store(before)
     report.facts_before, report.errors_before = len(facts), _errors(before, cfg.today)
 
-    after, accepted = decide(proposals, before, cfg.today, approve=cfg.approve, report=report)
+    after, accepted = decide(proposals, before, cfg.today, approve=cfg.approve, accept=cfg.accept, report=report)
     after = _index_rows(after, before, cfg.today)
     facts_after, _ = parse_store(after)
     report.facts_after, report.errors_after = len(facts_after), _errors(after, cfg.today)
