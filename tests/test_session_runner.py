@@ -118,3 +118,37 @@ def test_tool_results_are_attached_to_matching_tool_use_and_truncated():
     assert "[truncated 50 chars]" in by_id["tu_1"]["output"]
     assert "output" not in by_id["tu_3"]
     assert [e["name"] for e in result.tool_events] == ["bash", "read", "grep"]
+
+
+def test_on_event_streams_text_tools_status_and_final():
+    events = [
+        _msg("hello"),
+        NS(type="agent.tool_use", id="t1", name="read", input={"path": "/mnt/memory/ms_org/INDEX.md"}),
+        NS(type="agent.tool_result", tool_use_id="t1", content=[NS(type="text", text="idx")], is_error=False),
+        NS(type="agent.tool_use", id="t2", name="bash", input={"command": "python3 /mnt/session/uploads/tools/memq.py --check"}),
+        NS(type="session.error", error="boom"),
+        NS(type="session.status_idle", stop_reason=NS(type="end_turn")),
+    ]
+    got = []
+    _run(events, on_event=got.append)
+    kinds = [e["type"] for e in got]
+    assert kinds == ["session", "text", "tool_use", "tool_result", "tool_use", "error", "status", "final"]
+    assert got[0]["session_id"] == "sesn_1"
+    assert got[2]["memory_read"] and not got[2]["memq"]
+    assert got[4]["memq"]
+    assert got[3]["output"] == "idx"
+    assert got[-1]["stop_reason"] == "end_turn" and got[-1]["errors"] == ["boom"]
+
+
+def test_on_event_live_store_stats_after_memory_write(monkeypatch):
+    monkeypatch.setattr(sr, "fetch_store", lambda client, sid: {"/INDEX.md": "x" * 10})
+    events = [
+        NS(type="agent.tool_use", id="t1", name="write", input={"path": "/mnt/memory/ms_acme/a.md", "content": "c"}),
+        NS(type="agent.tool_result", tool_use_id="t1", content=[], is_error=False),
+        NS(type="session.status_idle", stop_reason=NS(type="end_turn")),
+    ]
+    got = []
+    _run(events, on_event=got.append, tenant_id="acme")
+    live = [e for e in got if e["type"] == "store_stats"]
+    assert len(live) == 1 and live[0]["scope"] == "tenant" and live[0]["stats"]["chars"] == 10
+    assert next(e for e in got if e["type"] == "tool_use")["memory_write"]

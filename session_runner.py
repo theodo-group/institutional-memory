@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from anthropic import Anthropic, NotFoundError
 
@@ -261,7 +261,7 @@ def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = Tru
             status = "uploaded"
         if verbose:
             print(f"  {status:8} {path.name} -> {file_id}")
-        mounted.append({"name": path.name, "file_id": file_id,
+        mounted.append({"name": path.name, "file_id": file_id, "cached": status == "cached",
                         "mount_path": f"{mount_dir}/{path.name}"})
     FILE_CACHE.write_text(json.dumps(cache, indent=2, sort_keys=True))
     return mounted
@@ -362,7 +362,8 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 extra_instructions: str | None = None, verbose: bool = True,
                 budget: dict[str, Any] | None = None, org_access: str | None = None,
                 report_stores: bool = True, mount_memq: bool = True,
-                usage_log: str | bool | None = None) -> SessionResult:
+                usage_log: str | bool | None = None,
+                on_event: Callable[[dict[str, Any]], None] | None = None) -> SessionResult:
     if isinstance(today, str):
         today = date.fromisoformat(today)
     today = today or date.today()
@@ -373,6 +374,10 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     def log(msg: str = "", end: str = "\n") -> None:
         if verbose:
             print(msg, end=end, flush=True)
+
+    def emit(**event: Any) -> None:
+        if on_event is not None:
+            on_event(event)
 
     docs = []
     if paths:
@@ -418,6 +423,9 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
         t["mount_path"] = file_paths.get(t["file_id"], t["mount_path"])
         mounts[f"tool:{t['name']}"] = t["mount_path"]
 
+    emit(type="session", session_id=session.id, mounts=mounts,
+         docs=[{"name": d["name"], "cached": d.get("cached", False)} for d in docs],
+         memq=bool(tools), org_access=org_access)
     log(f"\nSession {session.id}")
     for label, path in mounts.items():
         log(f"  mount {label:28} {path}")
@@ -471,6 +479,7 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 for block in event.content:
                     if getattr(block, "type", None) == "text":
                         answer_parts.append(block.text)
+                        emit(type="text", text=block.text)
                         log(block.text, end="")
             elif event.type == "agent.tool_use":
                 name = getattr(event, "name", "?")
@@ -481,6 +490,9 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 written = _is_memory_write(name, inp)
                 if written:
                     memory_writes.append({"name": name, "path": written})
+                emit(type="tool_use", id=getattr(event, "id", None), name=name, input=inp,
+                     memory_write=written, memory_read="/mnt/memory" in str(target) and not written,
+                     memq="memq" in json.dumps(inp, default=str))
                 if "/mnt/memory" in str(target) or "/mnt/session" in str(target):
                     log(f"\n  [{name}  {str(target)[:160]}]")
                 else:
@@ -490,20 +502,27 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 if entry is not None:
                     entry["output"] = _tool_result_text(getattr(event, "content", None))
                     entry["is_error"] = bool(getattr(event, "is_error", False))
+                    emit(type="tool_result", id=entry["id"], output=entry["output"], is_error=entry["is_error"])
+                    if on_event is not None and entry["name"] != "?" and _is_memory_write(entry["name"], entry["input"]):
+                        _emit_live_stats(client, scoped, mounts, entry["input"], emit)
             elif event.type == "session.error":
                 session_errors.append(str(getattr(event, "error", event)))
+                emit(type="error", message=session_errors[-1])
                 log(f"\n  [session.error {session_errors[-1]}]")
             elif event.type == "session.status_idle":
                 stop_reason = getattr(getattr(event, "stop_reason", None), "type", None)
+                emit(type="status", status="idle", stop_reason=stop_reason)
                 log(f"\n\n[agent finished: {stop_reason}]")
                 break
             elif event.type == "session.status_terminated":
                 stop_reason = "terminated"
+                emit(type="status", status="terminated", stop_reason=stop_reason)
                 log("\n\n[session terminated]")
                 break
         else:
             # WARNING: the stream closed before the session went idle; the answer may be truncated.
             stop_reason = "stream_closed"
+            emit(type="status", status="closed", stop_reason=stop_reason)
             log("\n\n[event stream closed before the session went idle]")
 
     usage = None
@@ -530,11 +549,27 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
         for scope, res in scoped:
             stats = store_stats(fetch_store(client, res["memory_store_id"]), scope)
             result.store_stats[scope] = stats
+            emit(type="store_stats", scope=scope, stats=stats)
         if verbose:
             print_store_report(result.store_stats)
             if usage:
                 print(f"Usage: {format_usage(usage)}")
+    emit(type="final", session_id=session.id, stop_reason=stop_reason, usage=usage, errors=session_errors,
+         memory_writes=len(memory_writes))
     return result
+
+
+def _emit_live_stats(client: Anthropic, scoped: list[tuple[str, dict[str, Any]]], mounts: dict[str, str],
+                     inp: dict[str, Any], emit: Callable[..., None]) -> None:
+    text = json.dumps(inp, default=str)
+    for scope, res in scoped:
+        mount = mounts.get(scope)
+        if mount and mount in text and res.get("access") != "read_only":
+            try:
+                stats = store_stats(fetch_store(client, res["memory_store_id"]), scope)
+            except Exception:
+                continue
+            emit(type="store_stats", scope=scope, stats=stats, live=True)
 
 
 def teardown(client: Anthropic, provisioned: dict[str, Any], *, verbose: bool = True) -> None:
