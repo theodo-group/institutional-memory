@@ -1,0 +1,21 @@
+session_runner.py
+  s_2a913f5c2b0305::t_e68bd08bb505ae 280,430-431,445,471-472,481-484,495,582-585
+tests/test_session_runner.py
+  s_2a913f5c2b0305::t_f208bb4e723246 1-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bc6c8ba63d30d792899dbea9b67acf03c3e3c71c",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
