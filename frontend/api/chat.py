@@ -15,25 +15,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import session_runner as sr  # noqa: E402
+from frontend.apikit import ApiError, client  # noqa: E402
 
 DEFAULT_QUESTION = "What is our current access policy for production systems, and who owns it?"
 _HISTORY: list[dict[str, Any]] = []
 _LOCK = threading.Lock()
-_CLIENT: Any = None
 
 
 def state_dir() -> Path:
     return Path(os.environ.get("IM_CHAT_STATE_DIR") or ROOT)
-
-
-def client() -> Any:
-    global _CLIENT
-    with _LOCK:
-        if _CLIENT is None:
-            if not os.environ.get("ANTHROPIC_API_KEY"):
-                raise RuntimeError("ANTHROPIC_API_KEY is not set.")
-            _CLIENT = sr.Anthropic()
-        return _CLIENT
 
 
 def _read(name: str) -> str | None:
@@ -115,7 +105,7 @@ def get_history(req: Any) -> dict[str, Any]:
 def post_provision(req: Any) -> dict[str, Any]:
     body = req.body or {}
     if _stores() and _read(".agent_id"):
-        raise RuntimeError("Already provisioned.")
+        raise ApiError("Already provisioned.", 409)
     prefix = str(body.get("prefix") or "im").strip() or "im"
     tenants = [t for t in body.get("tenants", []) if t]
     users = [u for u in body.get("users", []) if u]
