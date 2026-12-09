@@ -29,7 +29,7 @@ from pathlib import Path
 
 from anthropic import Anthropic
 
-from session_runner import STORES_FILE, create_store, load_stores, provision, resolve_system_prompt
+from session_runner import MODEL, STORES_FILE, create_store, load_stores, provision, resolve_system_prompt
 
 SYSTEM_PROMPT = resolve_system_prompt()
 
@@ -39,6 +39,7 @@ def main() -> None:
     parser.add_argument("--tenant", action="append", default=[], help="tenant id (repeatable)")
     parser.add_argument("--user", action="append", default=[], help="user id (repeatable)")
     parser.add_argument("--prefix", default="im", help="name prefix for agent, environment and stores")
+    parser.add_argument("--model", default=MODEL, help=f"agent model (default {MODEL})")
     parser.add_argument("--stores-only", action="store_true",
                         help="only create missing tenant/user stores and merge them into .stores.json")
     args = parser.parse_args()
@@ -52,7 +53,7 @@ def main() -> None:
         return
     result = provision(
         client, prefix=args.prefix, tenant_ids=args.tenant, user_ids=args.user,
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=SYSTEM_PROMPT, model=args.model,
     )
     stores = result["stores"]
 

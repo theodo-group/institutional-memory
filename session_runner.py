@@ -24,7 +24,7 @@ from typing import Any, Iterable
 
 from anthropic import Anthropic, NotFoundError
 
-MODEL = "claude-sonnet-4-6"
+MODEL = "claude-sonnet-5-5"
 STORES_FILE = Path(".stores.json")
 LEGACY_STORE_FILE = Path(".memory_store_id")
 FILE_CACHE = Path(".file_cache.json")
@@ -336,11 +336,13 @@ def build_resources(stores: dict[str, Any], *, tenant_id: str | None, user_id: s
 
 def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores: dict[str, Any],
                 question: str, title: str, docs_dir: Path | None = None,
-                doc_paths: list[Path] | None = None, today: date | None = None,
+                doc_paths: list[Path] | None = None, today: date | str | None = None,
                 tenant_id: str | None = None, user_id: str | None = None,
                 extra_instructions: str | None = None, verbose: bool = True,
                 budget: dict[str, Any] | None = None, org_access: str | None = None,
                 report_stores: bool = True) -> SessionResult:
+    if isinstance(today, str):
+        today = date.fromisoformat(today)
     today = today or date.today()
     paths = list(doc_paths or [])
     if docs_dir is not None:
@@ -391,26 +393,30 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     for label, path in mounts.items():
         log(f"  mount {label:28} {path}")
 
-    mount_lines = [f"- {scope} memory ({r['access']}): {mounts.get(scope, '?')}" for scope, r in scoped]
+    org_lines = [f"- {scope} memory ({r['access']}): {mounts.get(scope, '?')}"
+                 for scope, r in scoped if scope == "org"]
+    scoped_lines = [f"- {scope} memory ({r['access']}): {mounts.get(scope, '?')}"
+                    for scope, r in scoped if scope != "org"]
     doc_lines = [f"- {d['mount_path']}" for d in docs]
-    sections = [_today_line(today)]
-    if tenant_id is not None or user_id is not None:
-        sections.append(f"Tenant: {tenant_id or '-'}   User: {user_id or '-'}")
-    sections.append("Memory mounts for this session:\n" + "\n".join(mount_lines))
-    if doc_lines:
-        sections.append("Documents for this session (read-only files; open only what you need):\n"
-                        + "\n".join(doc_lines))
     steps = ["1. Read INDEX.md in each memory mount, then only the memory files relevant to the question."]
     if docs:
         steps.append("2. Read the documents relevant to the question. Where they contradict memory, "
-                     "trust the newer dated source and UPDATE memory (don't append duplicates).")
+                     "apply the supersession rules from the system prompt and UPDATE memory "
+                     "(don't append duplicates).")
     steps.append(f"{len(steps) + 1}. Answer the question.")
     if org_access == "read_write" or tenant_id or user_id:
         steps.append(f"{len(steps) + 1}. Before finishing, save what is worth remembering to the right "
                      "scope, keep INDEX.md current, and stay within each store's budget.")
-    sections.append("Please:\n" + "\n".join(steps))
+    sections = ["Please:\n" + "\n".join(steps), "Org memory mount:\n" + "\n".join(org_lines)]
+    if doc_lines:
+        sections.append("Documents for this session (read-only files; open only what you need):\n"
+                        + "\n".join(doc_lines))
     if extra_instructions:
         sections.append(extra_instructions)
+    if scoped_lines:
+        sections.append(f"Tenant: {tenant_id or '-'}   User: {user_id or '-'}\n"
+                        "Tenant/user memory mounts for this session:\n" + "\n".join(scoped_lines))
+    sections.append(_today_line(today))
     sections.append("=" * 50 + f"\nQUESTION: {question}")
     user_message = "\n\n".join(sections)
 
@@ -472,6 +478,34 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
             if usage:
                 print(f"Usage: {format_usage(usage)}")
     return result
+
+
+def teardown(client: Anthropic, provisioned: dict[str, Any], *, verbose: bool = True) -> None:
+    """Delete stores and archive agent + environment created by provision(). Never call on the
+    resources in .agent_id/.environment_id/.stores.json."""
+    protected = {Path(f).read_text().strip() for f in (".agent_id", ".environment_id", ".memory_store_id")
+                 if Path(f).exists()}
+    if STORES_FILE.exists():
+        local = load_stores()
+        protected |= {local["org"], *local["tenants"].values(), *local["users"].values()}
+    stores = provisioned.get("stores", {})
+    store_ids = [stores.get("org")] + list(stores.get("tenants", {}).values()) + list(stores.get("users", {}).values())
+    steps = [(f"memory store {sid}", lambda sid=sid: client.beta.memory_stores.delete(sid)) for sid in store_ids if sid]
+    if provisioned.get("agent_id"):
+        steps.append((f"agent {provisioned['agent_id']}", lambda: client.beta.agents.archive(provisioned["agent_id"])))
+    if provisioned.get("environment_id"):
+        steps.append((f"environment {provisioned['environment_id']}",
+                      lambda: client.beta.environments.archive(provisioned["environment_id"])))
+    touched = {provisioned.get("agent_id"), provisioned.get("environment_id"), *store_ids}
+    if touched & protected:
+        raise RuntimeError("Refusing to tear down resources referenced by local dot-files.")
+    for label, action in steps:
+        try:
+            action()
+            if verbose:
+                print(f"  removed {label}")
+        except Exception as exc:
+            print(f"  could not remove {label}: {exc}")
 
 
 def fetch_store(client: Anthropic, store_id: str) -> dict[str, str]:
