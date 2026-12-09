@@ -1,0 +1,28 @@
+tests/fixtures/evals_xss/20260101T000000Z/results.json
+  s_2a913f5c2b0305::t_fb5d7111f4e657 1
+frontend/api/evals.py
+  s_2a913f5c2b0305::t_fb5d7111f4e657 12
+tests/test_evals_api.py
+  s_2a913f5c2b0305::t_fb5d7111f4e657 1-28
+frontend/tests/evals_xss.html
+  s_2a913f5c2b0305::t_c2b6064a3d5d03 1-21
+frontend/panels/evals.js
+  s_2a913f5c2b0305::t_c60be39ae8f5c2 7-14,16,72,74-75,86,93,121,129,131-133,137-138,144,147-149,151-152,154-157,164-176
+  s_2a913f5c2b0305::t_fb5d7111f4e657 145-146,263,266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c431fd55455eccf06e79654c34509572f3b46a5",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
