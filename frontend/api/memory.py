@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import sqlite3
 import sys
-import threading
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -16,12 +14,11 @@ if str(ROOT) not in sys.path:
 
 import memory_db  # noqa: E402
 import memory_facts  # noqa: E402
+from frontend.apikit import ApiError, client  # noqa: E402
 from session_runner import BUDGETS, store_stats  # noqa: E402
 
 FIXTURE_DIR = ROOT / "outputs" / "memory-db"
 USAGE_DB = ROOT / ".memory_usage.sqlite"
-_lock = threading.Lock()
-_client = None
 _content_cache: dict[str, tuple[str, str]] = {}
 
 
@@ -33,23 +30,6 @@ def _q(req, key: str, default: str | None = None) -> str | None:
     return v if v not in ("", None) else default
 
 
-def _err(message: str, status: int = 400) -> dict:
-    return {"error": message, "status": status}
-
-
-def _client_():
-    global _client
-    with _lock:
-        if _client is None:
-            from dotenv import load_dotenv
-
-            load_dotenv(ROOT / ".env")
-            if not os.environ.get("ANTHROPIC_API_KEY"):
-                raise RuntimeError("ANTHROPIC_API_KEY is not set (environment or .env).")
-            from anthropic import Anthropic
-
-            _client = Anthropic()
-        return _client
 
 
 def _fixture_files(name: str) -> dict[str, str]:
@@ -65,7 +45,7 @@ def _fixture_files(name: str) -> dict[str, str]:
 
 
 def _live_store(store_id: str) -> tuple[dict[str, str], dict[str, str], str]:
-    c = _client_()
+    c = client()
     files: dict[str, str] = {}
     ids: dict[str, str] = {}
     shas = []
@@ -234,15 +214,15 @@ def get_snapshot(req) -> dict:
     try:
         sources = _sources(_q(req, "source", "live"), _q(req, "tenant"), _q(req, "user"))
         return build_snapshot(sources, _q(req, "scope", "org"), _as_of(req))
-    except (RuntimeError, ValueError) as exc:
-        return _err(str(exc))
+    except ValueError as exc:
+        raise ApiError(str(exc)) from exc
 
 
 def get_fingerprint(req) -> dict:
     try:
         sources = _sources(_q(req, "source", "live"), _q(req, "tenant"), _q(req, "user"))
-    except (RuntimeError, ValueError) as exc:
-        return _err(str(exc))
+    except ValueError as exc:
+        raise ApiError(str(exc)) from exc
     usage_m = USAGE_DB.stat().st_mtime_ns if USAGE_DB.exists() else 0
     return {"fingerprint": "|".join(s["sha"] for s in sources) + f"|{usage_m}"}
 
@@ -250,8 +230,8 @@ def get_fingerprint(req) -> dict:
 def get_raw(req) -> dict:
     try:
         sources = _sources(_q(req, "source", "live"), _q(req, "tenant"), _q(req, "user"))
-    except (RuntimeError, ValueError) as exc:
-        return _err(str(exc))
+    except ValueError as exc:
+        raise ApiError(str(exc)) from exc
     scope = _q(req, "scope", "org")
     return {"files": [
         {"scope": s["scope"], "path": p, "memory_id": s["ids"].get(p), "content": t}
@@ -263,13 +243,10 @@ def get_versions(req) -> dict:
     mid = _q(req, "memory_id")
     sid = _q(req, "store_id")
     if not mid or not sid:
-        return _err("memory_id and store_id are required")
+        raise ApiError("memory_id and store_id are required")
     if sid not in {v for v in (_store_ids().get("org"), *_store_ids()["tenants"].values(), *_store_ids()["users"].values())}:
-        return _err("unknown store", 404)
-    try:
-        c = _client_()
-    except RuntimeError as exc:
-        return _err(str(exc))
+        raise ApiError("unknown store", 404)
+    c = client()
     versions = []
     for v in c.beta.memory_stores.memory_versions.list(sid, memory_id=mid, view="full"):
         actor = v.created_by

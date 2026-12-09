@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from frontend.api import memory
+from frontend.apikit import ApiError
 
 
 def req(**q):
@@ -17,7 +18,7 @@ def _no_usage(monkeypatch, tmp_path):
 
 def test_round2_snapshot():
     snap = memory.get_snapshot(req(source="fixture:round2", as_of="2026-12-09"))
-    assert "error" not in snap
+    assert snap
     states = {f["id"]: f["state"] for f in snap["facts"]}
     assert "live" in states.values() and "superseded" in states.values()
     assert snap["chains"]
@@ -39,5 +40,7 @@ def test_fingerprint_and_raw():
 
 
 def test_bad_inputs():
-    assert "error" in memory.get_snapshot(req(source="fixture:../x"))
-    assert "error" in memory.get_snapshot(req(source="fixture:round1", as_of="nope"))
+    with pytest.raises(ApiError):
+        memory.get_snapshot(req(source="fixture:../x"))
+    with pytest.raises(ApiError):
+        memory.get_snapshot(req(source="fixture:round1", as_of="nope"))
