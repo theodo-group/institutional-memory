@@ -277,6 +277,7 @@ class SessionResult:
     mounts: dict[str, str] = field(default_factory=dict)
     stop_reason: str | None = None
     store_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)
 
 
 _WRITE_TOOLS = {"write", "edit", "str_replace", "create", "insert", "delete", "rename"}
@@ -426,7 +427,8 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     if tools:
         sections.append("Optional helper (read-only SQL over the im-facts memory files; stdlib only): "
                         f"`python3 {tools[0]['mount_path']} --help`, e.g. "
-                        f"`python3 {tools[0]['mount_path']} --check` to validate memory before finishing.")
+                        f"`python3 {tools[0]['mount_path']} --check --as-of {today.isoformat()}` to validate memory "
+                        "before finishing (always pass today's date with --as-of).")
     if extra_instructions:
         sections.append(extra_instructions)
     if scoped_lines:
@@ -440,6 +442,7 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     tool_events: list[dict[str, Any]] = []
     memory_writes: list[dict[str, Any]] = []
     stop_reason = None
+    session_errors: list[str] = []
     log("\nAgent working...\n")
     with client.beta.sessions.events.stream(session.id) as stream:
         client.beta.sessions.events.send(
@@ -465,7 +468,8 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 else:
                     log(f"\n  [{name}]")
             elif event.type == "session.error":
-                log(f"\n  [session.error {getattr(event, 'error', event)}]")
+                session_errors.append(str(getattr(event, "error", event)))
+                log(f"\n  [session.error {session_errors[-1]}]")
             elif event.type == "session.status_idle":
                 stop_reason = getattr(getattr(event, "stop_reason", None), "type", None)
                 log(f"\n\n[agent finished: {stop_reason}]")
@@ -474,6 +478,10 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 stop_reason = "terminated"
                 log("\n\n[session terminated]")
                 break
+        else:
+            # WARNING: the stream closed before the session went idle; the answer may be truncated.
+            stop_reason = "stream_closed"
+            log("\n\n[event stream closed before the session went idle]")
 
     usage = None
     try:
@@ -484,6 +492,7 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     result = SessionResult(
         session_id=session.id, answer="".join(answer_parts), tool_events=tool_events,
         memory_writes=memory_writes, usage=usage, mounts=mounts, stop_reason=stop_reason,
+        errors=session_errors,
     )
     if usage_log is None:
         usage_log = bool(os.environ.get("MEMORY_USAGE_LOG"))
@@ -570,7 +579,10 @@ def print_store_report(all_stats: dict[str, dict[str, Any]]) -> None:
         limit = f" / {b['max_files']} files, {b['max_chars']} chars" if b else ""
         largest = f", largest {stats['largest'][0]} ({stats['largest'][1]})" if stats["largest"] else ""
         flags = "" if stats["has_index"] else "  [no INDEX.md]"
-        if b and (stats["files"] > b["max_files"] or stats["chars"] > b["max_chars"]):
+        over = stats.get("over_budget")
+        if over is None:
+            over = bool(b and (stats["files"] > b["max_files"] or stats["chars"] > b["max_chars"]))
+        if over:
             flags += "  [OVER BUDGET]"
         print(f"  {scope:14} {stats['files']} files, {stats['chars']} chars{limit}{largest}{flags}")
 
