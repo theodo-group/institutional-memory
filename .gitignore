@@ -5,3 +5,7 @@ outputs/
 .venv/
 .env
 .claude/worktrees/
+.stores.json
+.file_cache.json
+.curator_agent_id
+__pycache__/

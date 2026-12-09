@@ -1,0 +1,575 @@
+"""
+Shared plumbing for provisioning scoped memory stores and running sessions.
+
+Memory is split into three scopes, each its own memory store:
+  - org     company policies, people, product (shared by every session)
+  - tenant  customer-specific facts, one store per tenant id
+  - user    per-user facts: what this user was told, their preferences
+
+A session only ever mounts the org store plus the stores of ITS tenant and
+ITS user. Docs are uploaded with the Files API (cached by content hash in
+.file_cache.json) and mounted under /mnt/session/uploads/docs/ (the API
+rewrites file mount paths outside /mnt/session/uploads/ to live under it).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any, Iterable
+
+from anthropic import Anthropic, NotFoundError
+
+MODEL = "claude-sonnet-4-6"
+STORES_FILE = Path(".stores.json")
+LEGACY_STORE_FILE = Path(".memory_store_id")
+FILE_CACHE = Path(".file_cache.json")
+DOCS_MOUNT_DIR = "/mnt/session/uploads/docs"
+DEFAULT_MAX_COST_CENTS = 200
+
+BUDGETS: dict[str, dict[str, int]] = {
+    "org": {"max_files": 20, "max_chars": 40_000, "max_file_chars": 8_000},
+    "tenant": {"max_files": 10, "max_chars": 20_000, "max_file_chars": 8_000},
+    "user": {"max_files": 5, "max_chars": 8_000, "max_file_chars": 4_000},
+}
+
+_FALLBACK_SYSTEM_PROMPT = """\
+You are the Institutional Memory Agent for a fast-growing company.
+
+Your job: be the smartest possible answer to questions about how this company
+works — its policies, its people, its customers, its product. You will be
+asked the same kinds of questions repeatedly across sessions, and you are
+expected to get sharper over time.
+
+# Memory protocol (mandatory)
+
+You have one or more persistent memory stores mounted under `/mnt/memory/`
+(org, and possibly tenant and user scopes — see the memory section). They
+survive across sessions. Treat them like the team wiki.
+
+1. **At the start of EVERY session**, read `INDEX.md` in each mounted store,
+   then open only the files relevant to the current question.
+2. As you work, **record what you learn for future sessions** in the store
+   whose scope fits (org / tenant / user).
+3. When new information **contradicts** old memory, UPDATE the existing file
+   rather than appending. Note the effective date. Trust the newer version.
+4. Do NOT memorise: one-off questions, the literal text of long documents
+   (the doc itself is the source of truth), or anything ephemeral.
+5. Keep INDEX.md in sync with every write, rename or delete.
+
+# How to answer
+
+- If your answer relies on memory, lead with: "Based on what I learned in our
+  last session about X..."
+- When new information contradicts old memory, lead with the contradiction.
+  Don't paper over it.
+- Be concise.
+"""
+
+
+def resolve_system_prompt() -> str:
+    try:
+        from prompts import SYSTEM_PROMPT  # type: ignore[import-not-found]
+    except ImportError:
+        return _FALLBACK_SYSTEM_PROMPT
+    return SYSTEM_PROMPT
+
+
+def schema_version() -> str:
+    try:
+        from prompts import MEMORY_SCHEMA_VERSION  # type: ignore[import-not-found]
+    except ImportError:
+        return "1"
+    return str(MEMORY_SCHEMA_VERSION)
+
+
+def _today_line(today: date) -> str:
+    try:
+        from prompts import today_line  # type: ignore[import-not-found]
+    except ImportError:
+        return f"Today's date: {today.isoformat()}"
+    return today_line(today.isoformat())
+
+
+def _prompts_available() -> bool:
+    try:
+        import prompts  # type: ignore[import-not-found]  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+_INDEX_FORMAT = """\
+INDEX.md format (keep it current; update it in the same session as any write, rename or delete):
+# INDEX — {scope} memory (schema v{version})
+Updated: YYYY-MM-DD
+| file | summary (1 line) | keywords | as_of |
+|------|------------------|----------|-------|"""
+
+_SCOPE_PURPOSE = {
+    "org": (
+        "ORG scope — shared by every tenant and user. Store company-wide facts only: "
+        "policies (with effective date, version, owner, source doc), people in named roles, "
+        "teams and ownership, product facts, and recurring questions with the current best answer. "
+        "NEVER put customer-specific or user-specific facts here."
+    ),
+    "tenant": (
+        "TENANT scope — customer {tenant_id} only. Store facts specific to this customer: "
+        "their contacts, contract terms, environment, open issues, customer-specific exceptions "
+        "to org policy. Never copy org-wide policy here (reference it instead), and never "
+        "mention other customers. Use `scope: tenant:{tenant_id}` and the `cust.` subject prefix."
+    ),
+    "user": (
+        "USER scope — user {user_id} only. This is the ONE place where facts about the "
+        "user's own situation belong (an exception to 'do not memorise the user's personal "
+        "situation'): their role/team, start date, stated preferences, and what you told them "
+        "(append to session-log.md here: date, question gist, advice gist), so later answers "
+        "can say what changed since. Use `scope: user:{user_id}`. No company policy text, no "
+        "other users' data."
+    ),
+}
+
+
+def mount_instructions(scope: str, *, tenant_id: str | None = None, user_id: str | None = None,
+                       access: str = "read_write") -> str:
+    try:
+        from prompts import MOUNT_INSTRUCTIONS  # type: ignore[import-not-found]
+        custom = MOUNT_INSTRUCTIONS.get(scope)
+    except ImportError:
+        custom = None
+    budget = BUDGETS[scope]
+    purpose = (custom or _SCOPE_PURPOSE[scope]).replace("{tenant_id}", str(tenant_id)).replace("{user_id}", str(user_id))
+    parts = [
+        purpose,
+        "Retrieval: read INDEX.md in this store FIRST, then open only the files whose topics, "
+        "subjects or summary match the question. Do not cat the whole store.",
+    ]
+    if access == "read_only":
+        parts.append("This store is mounted READ-ONLY in this session: consult it, do not try to write it.")
+    else:
+        parts.append(
+            f"Budget (hard): at most {budget['max_files']} files and {budget['max_chars']} chars "
+            f"in total, {budget['max_file_chars']} chars per file, INDEX.md included. Check sizes "
+            "with `wc -c` before writing. Stay inside it by never duplicating a fact, keeping "
+            "claims to one sentence, and extending existing topic files rather than creating new "
+            "ones. If a write would still exceed the budget, do not drop facts silently: write "
+            f"it, and end your answer with 'MEMORY BUDGET EXCEEDED: {scope}'."
+        )
+        if _prompts_available():
+            parts.append("File layout, INDEX.md and fact-block format: exactly as in the system prompt.")
+        else:
+            parts.append(_INDEX_FORMAT.format(scope=scope, version=schema_version()))
+    text = "\n\n".join(parts)
+    if len(text) > 4096:
+        raise ValueError(f"{scope} mount instructions exceed 4096 chars ({len(text)})")
+    return text
+
+
+def _slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+
+
+def store_name(prefix: str, scope: str, ident: str | None = None) -> str:
+    return _slug("-".join(p for p in (prefix, scope, ident) if p))
+
+
+def provision(client: Anthropic, *, prefix: str, tenant_ids: Iterable[str] = (),
+              user_ids: Iterable[str] = (), system_prompt: str | None = None,
+              model: str = MODEL) -> dict[str, Any]:
+    """Create a fresh agent, environment and scoped stores. Writes no files."""
+    meta = {"prefix": prefix, "track": "memory-agent"}
+    agent = client.beta.agents.create(
+        name=f"{prefix} Institutional Memory Agent",
+        model=model,
+        system=system_prompt or resolve_system_prompt(),
+        tools=[{"type": "agent_toolset_20260401"}],
+        metadata=meta,
+    )
+    environment = client.beta.environments.create(
+        name=f"{_slug(prefix)}-memory-agent-env",
+        config={"type": "cloud", "networking": {"type": "unrestricted"}},
+    )
+    stores = {"org": create_store(client, prefix, "org"), "tenants": {}, "users": {}}
+    for tid in tenant_ids:
+        stores["tenants"][tid] = create_store(client, prefix, "tenant", tid)
+    for uid in user_ids:
+        stores["users"][uid] = create_store(client, prefix, "user", uid)
+    return {"agent_id": agent.id, "environment_id": environment.id, "stores": stores}
+
+
+def create_store(client: Anthropic, prefix: str, scope: str, ident: str | None = None) -> str:
+    descriptions = {
+        "org": "Org-wide institutional memory: policies, people, teams, product, recurring Q&A.",
+        "tenant": f"Tenant memory for customer {ident}: customer-specific facts only.",
+        "user": f"User memory for {ident}: what this user was told, role, preferences.",
+    }
+    metadata = {"prefix": prefix, "scope": scope}
+    if ident:
+        metadata[f"{scope}_id"] = ident
+    store = client.beta.memory_stores.create(
+        name=store_name(prefix, scope, ident),
+        description=descriptions[scope],
+        metadata=metadata,
+    )
+    return store.id
+
+
+def load_stores(path: Path = STORES_FILE) -> dict[str, Any]:
+    if path.exists():
+        data = json.loads(path.read_text())
+        data.setdefault("tenants", {})
+        data.setdefault("users", {})
+        return data
+    if LEGACY_STORE_FILE.exists():
+        return {"org": LEGACY_STORE_FILE.read_text().strip(), "tenants": {}, "users": {}}
+    raise SystemExit(f"Missing {path} and {LEGACY_STORE_FILE}. Run create_agent.py first.")
+
+
+def _cache_load() -> dict[str, str]:
+    try:
+        return json.loads(FILE_CACHE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = True) -> list[dict[str, str]]:
+    """Upload docs (skipping ones already uploaded with identical content)."""
+    cache = _cache_load()
+    mounted = []
+    for path in paths:
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        file_id = cache.get(digest)
+        if file_id:
+            try:
+                client.beta.files.retrieve_metadata(file_id)
+            except NotFoundError:
+                file_id = None
+        status = "cached"
+        if not file_id:
+            uploaded = client.beta.files.upload(file=(path.name, data, "text/plain"))
+            file_id = uploaded.id
+            cache[digest] = file_id
+            status = "uploaded"
+        if verbose:
+            print(f"  {status:8} {path.name} -> {file_id}")
+        mounted.append({"name": path.name, "file_id": file_id,
+                        "mount_path": f"{DOCS_MOUNT_DIR}/{path.name}"})
+    FILE_CACHE.write_text(json.dumps(cache, indent=2, sort_keys=True))
+    return mounted
+
+
+@dataclass
+class SessionResult:
+    session_id: str
+    answer: str
+    tool_events: list[dict[str, Any]] = field(default_factory=list)
+    memory_writes: list[dict[str, Any]] = field(default_factory=list)
+    usage: dict[str, Any] | None = None
+    mounts: dict[str, str] = field(default_factory=dict)
+    stop_reason: str | None = None
+    store_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+_WRITE_TOOLS = {"write", "edit", "str_replace", "create", "insert", "delete", "rename"}
+_BASH_WRITE = re.compile(r"(>|\btee\b|\bmv\b|\brm\b|\bcp\b|\bsed\s+-i|\bmkdir\b|\btouch\b)")
+
+
+def _is_memory_write(name: str, inp: dict[str, Any]) -> str | None:
+    target = str(inp.get("path") or inp.get("file_path") or "")
+    if name in _WRITE_TOOLS and target.startswith("/mnt/memory"):
+        return target
+    command = str(inp.get("command") or "")
+    if name == "bash" and "/mnt/memory" in command and _BASH_WRITE.search(command):
+        return command
+    return None
+
+
+def _usage_dict(usage: Any) -> dict[str, Any] | None:
+    if usage is None:
+        return None
+    data = usage.model_dump(exclude_none=True) if hasattr(usage, "model_dump") else dict(usage)
+    return data or None
+
+
+def budget_param(max_cost_cents: int | None) -> dict[str, Any] | None:
+    if not max_cost_cents:
+        return None
+    return {"type": "limit", "max_list_cost": {"amount": str(int(max_cost_cents)), "currency": "USD"}}
+
+
+def build_resources(stores: dict[str, Any], *, tenant_id: str | None, user_id: str | None,
+                    org_access: str) -> list[tuple[str, dict[str, Any]]]:
+    resources: list[tuple[str, dict[str, Any]]] = [(
+        "org",
+        {"type": "memory_store", "memory_store_id": stores["org"], "access": org_access,
+         "instructions": mount_instructions("org", access=org_access)},
+    )]
+    if tenant_id is not None:
+        tenants = stores.get("tenants", {})
+        if tenant_id not in tenants:
+            raise KeyError(f"No memory store for tenant {tenant_id!r}; provision it first.")
+        resources.append((
+            "tenant",
+            {"type": "memory_store", "memory_store_id": tenants[tenant_id], "access": "read_write",
+             "instructions": mount_instructions("tenant", tenant_id=tenant_id)},
+        ))
+        other_tenant_ids = {sid for tid, sid in tenants.items() if tid != tenant_id}
+        mounted_ids = {r["memory_store_id"] for _, r in resources}
+        if other_tenant_ids & mounted_ids:
+            raise RuntimeError("Tenant isolation violated: another tenant's store would be mounted.")
+    if user_id is not None:
+        users = stores.get("users", {})
+        if user_id not in users:
+            raise KeyError(f"No memory store for user {user_id!r}; provision it first.")
+        resources.append((
+            "user",
+            {"type": "memory_store", "memory_store_id": users[user_id], "access": "read_write",
+             "instructions": mount_instructions("user", user_id=user_id)},
+        ))
+    return resources
+
+
+def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores: dict[str, Any],
+                question: str, title: str, docs_dir: Path | None = None,
+                doc_paths: list[Path] | None = None, today: date | None = None,
+                tenant_id: str | None = None, user_id: str | None = None,
+                extra_instructions: str | None = None, verbose: bool = True,
+                budget: dict[str, Any] | None = None, org_access: str | None = None,
+                report_stores: bool = True) -> SessionResult:
+    today = today or date.today()
+    paths = list(doc_paths or [])
+    if docs_dir is not None:
+        paths += sorted(Path(docs_dir).glob("*.md"))
+
+    def log(msg: str = "", end: str = "\n") -> None:
+        if verbose:
+            print(msg, end=end, flush=True)
+
+    docs = []
+    if paths:
+        log("Uploading docs (Files API, content-hash cache)...")
+        docs = upload_docs(client, paths, verbose=verbose)
+
+    if org_access is None:
+        org_access = "read_write" if docs else "read_only"
+    scoped = build_resources(stores, tenant_id=tenant_id, user_id=user_id, org_access=org_access)
+    resources: list[dict[str, Any]] = [r for _, r in scoped]
+    resources += [{"type": "file", "file_id": d["file_id"], "mount_path": d["mount_path"]} for d in docs]
+
+    metadata = {"today": today.isoformat(), "memory_schema": schema_version()}
+    if tenant_id is not None:
+        metadata["tenant_id"] = tenant_id
+    if user_id is not None:
+        metadata["user_id"] = user_id
+
+    create_kwargs: dict[str, Any] = dict(
+        agent=agent_id, environment_id=environment_id, title=title,
+        resources=resources, metadata=metadata,
+    )
+    if budget:
+        create_kwargs["budget"] = budget
+    session = client.beta.sessions.create(**create_kwargs)
+
+    store_to_scope = {r["memory_store_id"]: scope for scope, r in scoped}
+    mounts: dict[str, str] = {}
+    file_paths: dict[str, str] = {}
+    for res in session.resources:
+        if res.type == "memory_store":
+            mounts[store_to_scope.get(res.memory_store_id, res.memory_store_id)] = res.mount_path or "?"
+        elif res.type == "file" and res.mount_path:
+            file_paths[res.file_id] = res.mount_path
+    for d in docs:
+        d["mount_path"] = file_paths.get(d["file_id"], d["mount_path"])
+        mounts[f"doc:{d['name']}"] = d["mount_path"]
+
+    log(f"\nSession {session.id}")
+    for label, path in mounts.items():
+        log(f"  mount {label:28} {path}")
+
+    mount_lines = [f"- {scope} memory ({r['access']}): {mounts.get(scope, '?')}" for scope, r in scoped]
+    doc_lines = [f"- {d['mount_path']}" for d in docs]
+    sections = [_today_line(today)]
+    if tenant_id is not None or user_id is not None:
+        sections.append(f"Tenant: {tenant_id or '-'}   User: {user_id or '-'}")
+    sections.append("Memory mounts for this session:\n" + "\n".join(mount_lines))
+    if doc_lines:
+        sections.append("Documents for this session (read-only files; open only what you need):\n"
+                        + "\n".join(doc_lines))
+    steps = ["1. Read INDEX.md in each memory mount, then only the memory files relevant to the question."]
+    if docs:
+        steps.append("2. Read the documents relevant to the question. Where they contradict memory, "
+                     "trust the newer dated source and UPDATE memory (don't append duplicates).")
+    steps.append(f"{len(steps) + 1}. Answer the question.")
+    if org_access == "read_write" or tenant_id or user_id:
+        steps.append(f"{len(steps) + 1}. Before finishing, save what is worth remembering to the right "
+                     "scope, keep INDEX.md current, and stay within each store's budget.")
+    sections.append("Please:\n" + "\n".join(steps))
+    if extra_instructions:
+        sections.append(extra_instructions)
+    sections.append("=" * 50 + f"\nQUESTION: {question}")
+    user_message = "\n\n".join(sections)
+
+    answer_parts: list[str] = []
+    tool_events: list[dict[str, Any]] = []
+    memory_writes: list[dict[str, Any]] = []
+    stop_reason = None
+    log("\nAgent working...\n")
+    with client.beta.sessions.events.stream(session.id) as stream:
+        client.beta.sessions.events.send(
+            session.id,
+            events=[{"type": "user.message", "content": [{"type": "text", "text": user_message}]}],
+        )
+        for event in stream:
+            if event.type == "agent.message":
+                for block in event.content:
+                    if getattr(block, "type", None) == "text":
+                        answer_parts.append(block.text)
+                        log(block.text, end="")
+            elif event.type == "agent.tool_use":
+                name = getattr(event, "name", "?")
+                inp = dict(getattr(event, "input", {}) or {})
+                tool_events.append({"name": name, "input": inp})
+                target = inp.get("path") or inp.get("file_path") or inp.get("command") or ""
+                written = _is_memory_write(name, inp)
+                if written:
+                    memory_writes.append({"name": name, "path": written})
+                if "/mnt/memory" in str(target) or "/mnt/session" in str(target):
+                    log(f"\n  [{name}  {str(target)[:160]}]")
+                else:
+                    log(f"\n  [{name}]")
+            elif event.type == "session.error":
+                log(f"\n  [session.error {getattr(event, 'error', event)}]")
+            elif event.type == "session.status_idle":
+                stop_reason = getattr(getattr(event, "stop_reason", None), "type", None)
+                log(f"\n\n[agent finished: {stop_reason}]")
+                break
+            elif event.type == "session.status_terminated":
+                stop_reason = "terminated"
+                log("\n\n[session terminated]")
+                break
+
+    usage = None
+    try:
+        usage = _usage_dict(client.beta.sessions.retrieve(session.id).usage)
+    except Exception as exc:
+        log(f"  (usage unavailable: {exc})")
+
+    result = SessionResult(
+        session_id=session.id, answer="".join(answer_parts), tool_events=tool_events,
+        memory_writes=memory_writes, usage=usage, mounts=mounts, stop_reason=stop_reason,
+    )
+    if report_stores:
+        for scope, res in scoped:
+            stats = store_stats(fetch_store(client, res["memory_store_id"]), scope)
+            result.store_stats[scope] = stats
+        if verbose:
+            print_store_report(result.store_stats)
+            if usage:
+                print(f"Usage: {format_usage(usage)}")
+    return result
+
+
+def fetch_store(client: Anthropic, store_id: str) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for item in client.beta.memory_stores.memories.list(store_id, path_prefix="/", view="full", limit=20):
+        if getattr(item, "type", "memory") != "memory":
+            continue
+        content = getattr(item, "content", None)
+        if content is None:
+            content = client.beta.memory_stores.memories.retrieve(item.id, memory_store_id=store_id).content
+        files[item.path] = content or ""
+    return dict(sorted(files.items()))
+
+
+def store_stats(files: dict[str, str], scope: str | None = None) -> dict[str, Any]:
+    sizes = {path: len(content) for path, content in files.items()}
+    largest = max(sizes.items(), key=lambda kv: kv[1]) if sizes else None
+    stats: dict[str, Any] = {
+        "files": len(sizes),
+        "chars": sum(sizes.values()),
+        "largest": largest,
+        "has_index": any(p.rsplit("/", 1)[-1] == "INDEX.md" for p in sizes),
+    }
+    if scope in BUDGETS:
+        b = BUDGETS[scope]
+        stats["over_budget"] = (
+            stats["files"] > b["max_files"] or stats["chars"] > b["max_chars"]
+            or bool(largest and largest[1] > b["max_file_chars"])
+        )
+    return stats
+
+
+def print_store_report(all_stats: dict[str, dict[str, Any]]) -> None:
+    print("\nMemory store size:")
+    for scope, stats in all_stats.items():
+        b = BUDGETS.get(scope.split(":")[0])
+        limit = f" / {b['max_files']} files, {b['max_chars']} chars" if b else ""
+        largest = f", largest {stats['largest'][0]} ({stats['largest'][1]})" if stats["largest"] else ""
+        flags = "" if stats["has_index"] else "  [no INDEX.md]"
+        if b and (stats["files"] > b["max_files"] or stats["chars"] > b["max_chars"]):
+            flags += "  [OVER BUDGET]"
+        print(f"  {scope:14} {stats['files']} files, {stats['chars']} chars{limit}{largest}{flags}")
+
+
+def format_usage(usage: dict[str, Any]) -> str:
+    parts = [f"in={usage.get('input_tokens', '?')}", f"out={usage.get('output_tokens', '?')}",
+             f"cache_read={usage.get('cache_read_input_tokens', '?')}"]
+    cost = usage.get("list_cost")
+    if cost:
+        parts.append(f"list_cost=${float(cost['amount']) / 100:.2f} {cost.get('currency', '')}".rstrip())
+    if usage.get("active_seconds") is not None:
+        parts.append(f"active={usage['active_seconds']:.0f}s")
+    return " ".join(parts)
+
+
+def write_output(path: Path, header: str, question: str, result: SessionResult) -> None:
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f"=== {header} ===\nQuestion: {question}\n\n--- ANSWER ---\n{result.answer}\n")
+
+
+def run_cli(*, header: str, title: str, docs_dir: Path, output: Path, question: str,
+            extra_instructions: str | None = None, description: str | None = None) -> SessionResult:
+    import argparse
+    import os
+
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--tenant", help="tenant id: mounts that tenant's store (and no other)")
+    parser.add_argument("--user", help="user id: mounts that user's store")
+    parser.add_argument("--today", type=date.fromisoformat, default=None,
+                        help="override today's date (YYYY-MM-DD) injected into the first message")
+    parser.add_argument("--max-cost-cents", type=int, default=DEFAULT_MAX_COST_CENTS,
+                        help="session spend cap in US cents of list cost (0 = uncapped)")
+    parser.add_argument("--question", default=question)
+    args = parser.parse_args()
+
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise SystemExit("Set ANTHROPIC_API_KEY before running.")
+    for required in (".agent_id", ".environment_id"):
+        if not Path(required).exists():
+            raise SystemExit(f"Missing {required}. Run create_agent.py first.")
+
+    client = Anthropic()
+    result = run_session(
+        client,
+        agent_id=Path(".agent_id").read_text().strip(),
+        environment_id=Path(".environment_id").read_text().strip(),
+        stores=load_stores(),
+        question=args.question,
+        title=title,
+        docs_dir=docs_dir,
+        today=args.today,
+        tenant_id=args.tenant,
+        user_id=args.user,
+        extra_instructions=extra_instructions,
+        budget=budget_param(args.max_cost_cents),
+    )
+    write_output(output, header, args.question, result)
+    print(f"\nSaved to {output}")
+    if result.stop_reason == "budget_reached":
+        print(f"WARNING: session stopped at the ${args.max_cost_cents / 100:.2f} budget cap; answer may be incomplete.")
+    return result
