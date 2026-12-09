@@ -336,6 +336,8 @@ def run(client: Any, cfg: Any, target_io: Any, staging_io: Any) -> tuple[list[Pr
     proposals = load_proposals(staging_io, cfg.run_id, scope=cfg.scope, target_store_id=cfg.target_store_id)
     for p in proposals:
         p.scope, p.target_store_id = cfg.scope, cfg.target_store_id
+        if cfg.approve == "auto" and p.status == "accepted":
+            p.status = "staged"
     usage_props = _usage(cfg, before)
     proposals += [u for u in usage_props if u.id not in {p.id for p in proposals}]
     facts, _ = parse_store(before)

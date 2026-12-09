@@ -134,6 +134,9 @@ def collect_staged(staging_io: MemoryStoreIO, cfg: Any, phase: str) -> list[Prop
     out: list[Proposal] = []
     for p in load_proposals(staging_io, cfg.run_id):
         if not p.id.startswith(f"{phase}-"):
+            if not p.id.startswith(("light-", "rem-", "deep-")) and p.status != "rejected":
+                p.status, p.reason = "rejected", f"file name must start with '{phase}-'"
+                out.append(p)
             continue
         p.phase, p.run_id, p.scope, p.target_store_id = phase, cfg.run_id, cfg.scope, cfg.target_store_id
         if p.status != "rejected":

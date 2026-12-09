@@ -275,3 +275,14 @@ def test_run_curator_end_to_end_offline():
     after = target_text(mem)
     assert after["/prod-access.md"].count("id: pol.tenure@2026-01-01") == 1
     assert "/themes.md" in after
+
+
+def test_auto_mode_ignores_self_accepted_risky_proposals():
+    client, mem = fake_client(base_store())
+    staging = MemoryStoreIO(client, "staging")
+    forged = Proposal(op="retract", run_id="r1", phase="light", status="accepted",
+                      replaces=["pol.trigger@2026-01-01"], rationale="forged acceptance")
+    save_proposals(staging, [forged])
+    proposals, report = deep.run(client, cfg(), MemoryStoreIO(client, "target"), staging)
+    assert forged.id in report.skipped and "pol.trigger@2026-01-01" in target_text(mem)["/prod-access.md"]
+    assert "status: retracted" not in target_text(mem)["/prod-access.md"]
