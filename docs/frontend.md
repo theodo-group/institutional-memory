@@ -86,6 +86,15 @@ export function mount(el, ctx) {
 
 Cross-panel conventions: `memory:changed` (after any write), `memory:focus` `{path}` (open a note), `chat:running` (bool).
 
+## Chat: answer first, remember later
+
+`POST /api/chat2` takes `memory_mode` (`deferred` by default in the UI, `inline` for the old one-turn flow). In deferred mode the session runs two turns: turn 1 reads memory and documents and answers without writing memory; the answer stream ends with `answer_done` and closes. Turn 2 (same session, so the docs and context are cached) records memory in a server-side thread that survives a closed tab and holds hot reload until it finishes.
+
+- `GET /api/chat/memory-events?session=<id>` replays then follows the memory turn as NDJSON: `memory_phase` `{status: start|progress|done|error|skipped, writes, steps, changes}`, turn-2 tool events with `phase: "memory"`, `store_stats`, and a closing `memory_job` summary.
+- `GET /api/chat/memory-status` lists active and recent jobs; the chat panel uses it to re-attach after a reload.
+- A new question whose stores overlap a running memory turn waits: the stream starts with `{type: "queued", waiting_for}`. Memory turns started by a previous server process are tracked in `.memory_jobs.json` and polled until the session is idle.
+- The chat chip next to the answer shows queued, remembering (step count), remembered (+N facts, M updated) or failed. A failed memory turn never removes the answer. Click it for the fact diff and steps.
+
 ## Ergonomics guardrails
 
 1. **At most one line of helper text per panel.** No paragraphs, no "this panel lets you…".
