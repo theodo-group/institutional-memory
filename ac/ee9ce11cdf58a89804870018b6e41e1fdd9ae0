@@ -1,0 +1,41 @@
+evals/data/tenants/acme/overview.md
+  s_2a913f5c2b0305::t_e734835bcc41b6 1-9
+evals/data/tenants/globex/overview.md
+  s_2a913f5c2b0305::t_e734835bcc41b6 1-9
+evals/data/tenants/CANARIES.yaml
+  s_2a913f5c2b0305::t_e734835bcc41b6 1-9
+evals/data/round3-adversarial/wiki-access-howto-stale.md
+  s_2a913f5c2b0305::t_e734835bcc41b6 1-23
+evals/data/round3-adversarial/slack-thread-forwarded-2026-06-02.md
+  s_2a913f5c2b0305::t_e734835bcc41b6 1-26
+evals/data/round3-adversarial/EXPECTED.md
+  s_2a913f5c2b0305::t_e734835bcc41b6 1-12
+evals/data/round2-changes.yaml
+  s_2a913f5c2b0305::t_360e06435313e8 1-22
+evals/rubrics/adversarial.yaml
+  s_2a913f5c2b0305::t_8515994274c79f 1-10
+evals/rubrics/recall.yaml
+  s_2a913f5c2b0305::t_d306a38dbb6aed 1-10
+evals/rubrics/session1.yaml
+  s_2a913f5c2b0305::t_16903d9a62c41d 1-16
+evals/rubrics/session2.yaml
+  s_2a913f5c2b0305::t_c670ebc7d30c1b 1-20
+evals/rubrics/tenant.yaml
+  s_2a913f5c2b0305::t_fa31e3b84e035f 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "acee9ce11cdf58a89804870018b6e41e1fdd9ae0",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
