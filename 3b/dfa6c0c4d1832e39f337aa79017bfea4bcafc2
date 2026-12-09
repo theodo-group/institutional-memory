@@ -1,0 +1,38 @@
+docs/frontend.md
+  s_2a913f5c2b0305::t_84af513c3d629d 1-104
+frontend/ui.js
+  s_2a913f5c2b0305::t_64fa2dd3a31d77 73
+  s_2a913f5c2b0305::t_60331085f247e7 1-72,74-292
+frontend/styles.css
+  s_2a913f5c2b0305::t_64fa2dd3a31d77 195
+  s_2a913f5c2b0305::t_6b315fed520269 192-194
+  s_2a913f5c2b0305::t_a4921e3f4aebdf 1-191
+frontend/index.html
+  s_2a913f5c2b0305::t_6b315fed520269 7,10-24,26-32
+frontend/api/core.py
+  s_2a913f5c2b0305::t_8af4c844136ad9 1-329
+frontend/apikit.py
+  s_2a913f5c2b0305::t_46e12ee083ee25 1-86
+frontend/shell.js
+  s_2a913f5c2b0305::t_ed6831fd017492 1-17,19-34,36-409
+  s_2a913f5c2b0305::t_64fa2dd3a31d77 18,35
+frontend/server.py
+  s_2a913f5c2b0305::t_5a9f2fc9698bcb 493-494
+  s_2a913f5c2b0305::t_56c68bca532ade 4-7,10,12-16,25-26,28,30-31,34,36,40,49-84,86-169,175-256,258-259,262,265,267,269-271,273-290,296-320,322-332,334-348,350-438,441-444,447-453,456,459-466,468-476,483-492
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3bdfa6c0c4d1832e39f337aa79017bfea4bcafc2",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
