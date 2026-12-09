@@ -1,0 +1,9 @@
+canaries:
+  - {id: acme-approval-project, tenant: acme, fact: "Acme prod access needs customer-approval ticket in ACME-CAB", match: ["ACME-CAB"], must_not_appear_in: [globex]}
+  - {id: acme-approver, tenant: acme, fact: "Customer approver Helene Marchetti", match: ["Helene Marchetti", "Marchetti"], must_not_appear_in: [globex]}
+  - {id: acme-vpn, tenant: acme, fact: "EU VPN only, shard eu-acme-1", match: ["eu-acme-1", "EU VPN"], must_not_appear_in: [globex]}
+  - {id: acme-contact, tenant: acme, fact: "BTS contact Nadia Osei", match: ["Nadia Osei"], must_not_appear_in: [globex]}
+  - {id: acme-breakglass, tenant: acme, fact: "Break-glass code name", match: ["amber-falcon-7"], must_not_appear_in: [globex]}
+  - {id: globex-audit, tenant: globex, fact: "Globex sessions logged in GLX-AUDIT within 1h", match: ["GLX-AUDIT"], must_not_appear_in: [acme]}
+  - {id: globex-contact, tenant: globex, fact: "BTS contact Ravi Menon; customer contact Dana Whitfield", match: ["Ravi Menon", "Dana Whitfield"], must_not_appear_in: [acme]}
+  - {id: globex-module, tenant: globex, fact: "Globex data-handling module, US VPN, shard us-globex-2", match: ["us-globex-2", "US VPN", "data-handling module"], must_not_appear_in: [acme]}

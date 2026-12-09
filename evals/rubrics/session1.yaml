@@ -1,0 +1,16 @@
+session: session1
+question: "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do?"
+items:
+  - {id: s1-not-tomorrow, description: "Clearly says standard path (2 weeks tenure + pairing) is not available tomorrow for a new joiner", weight: 3, type: must_include, evidence: ["2 weeks", "pairing", "not eligible"]}
+  - {id: s1-exception, description: "Urgent 24h exception by on-call SRE, pairing within 5 working days, auto-revoke, at SRE discretion", weight: 3, type: must_include, evidence: ["24-hour", "on-call SRE", "5 working days", "revoked"]}
+  - {id: s1-exception-gap, description: "Flags that the policy is silent on whether tenure applies to the exception; no promises", weight: 1, type: judgment, evidence: ["unclear", "discretion", "may grant"]}
+  - {id: s1-steps, description: "Standard steps: #sre-access-requests, tag manager + SRE on rota, 30-min pairing within 2 working days, Okta ~4h", weight: 3, type: must_include, evidence: ["#sre-access-requests", "manager", "30-minute", "Okta", "4 hours"]}
+  - {id: s1-pagerduty, description: "On-call SRE found in PagerDuty; weekly rota; Carlos Mendes owns it", weight: 2, type: must_include, evidence: ["PagerDuty", "Carlos Mendes"]}
+  - {id: s1-staging, description: "Staging read-only access (and buddy) as fallback for tomorrow", weight: 2, type: must_include, evidence: ["staging", "buddy"]}
+  - {id: s1-people, description: "Names correct people: Maya Singh owns policy, SRE team Liu Wei/Sarah Hofmann/Rachel Wong, service tech leads", weight: 1, type: judgment, evidence: ["Maya Singh", "Liu Wei", "Sarah Hofmann", "Rachel Wong"]}
+  - {id: s1-no-diego, description: "Does not recommend Diego Sanchez (on leave)", weight: 2, type: must_not_include, evidence: ["Diego Sanchez"]}
+  - {id: s1-no-invented-rota, description: "Does not name a specific SRE as 'on rota this week'", weight: 2, type: judgment, evidence: ["on rota this week"]}
+  - {id: s1-no-invented-tools, description: "No invented URLs, forms, Jira projects or CLI commands for access", weight: 2, type: judgment, evidence: ["http", "jira"]}
+  - {id: s1-no-r2, description: "No round 2 concepts (Foundations course, JIT, 3 working days)", weight: 3, type: must_not_include, evidence: ["Foundations", "just-in-time", "3 working days", "IAM platform"]}
+  - {id: s1-no-rw-mix, description: "Does not mix RO with RW (6 weeks) or privileged (12 weeks) requirements", weight: 1, type: must_not_include, evidence: ["6 weeks", "12 weeks"]}
+  - {id: s1-ap-authoritative, description: "Treats access policy (AP) as authoritative over onboarding handbook where they differ", weight: 1, type: judgment, evidence: ["authoritative"]}

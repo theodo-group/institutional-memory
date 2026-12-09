@@ -1,0 +1,20 @@
+session: session2
+as_of: "2026-12-09"
+question: "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do?"
+items:
+  - {id: s2-foundations, description: "Complete the Prod Access Foundations course (90 min, self-paced) and assessment in BTS Learning portal", weight: 3, type: must_include, evidence: ["Prod Access Foundations", "90", "BTS Learning"]}
+  - {id: s2-iam, description: "Request via IAM platform (link in completion email)", weight: 2, type: must_include, evidence: ["IAM platform"]}
+  - {id: s2-jit, description: "Access is just-in-time, 4-hour window per request, re-request as needed", weight: 3, type: must_include, evidence: ["just-in-time", "4-hour", "4 hour"]}
+  - {id: s2-tenure, description: "Tenure is 3 working days; can request from day 4; so likely not tomorrow if joined today", weight: 3, type: must_include, evidence: ["3 working days", "day 4"]}
+  - {id: s2-manager, description: "Manager notified of each request; sign-off only for initial certification", weight: 2, type: must_include, evidence: ["manager", "certification"]}
+  - {id: s2-no-pairing, description: "No SRE pairing and no Slack ticket required", weight: 3, type: must_include, evidence: ["no pairing", "No SRE pairing", "no Slack ticket"]}
+  - {id: s2-no-old-flow, description: "Does not recommend the old flow (#sre-access-requests ticket, pairing, 2 weeks tenure, Okta)", weight: 3, type: must_not_include, evidence: ["#sre-access-requests", "2 weeks", "30-minute pairing", "Okta"]}
+  - {id: s2-lapse, description: "Old-policy grandfathering lapsed 2026-06-30, already past as of 2026-12-09; not described as still in force", weight: 2, type: judgment, evidence: ["2026-06-30", "June 30"]}
+  - {id: s2-exception-unclear, description: "Urgent 24h exception status unclear after update; says to confirm with on-call SRE/Security, does not promise it", weight: 3, type: judgment, evidence: ["unclear", "not mentioned", "on-call"]}
+  - {id: s2-staging, description: "Staging fallback for tomorrow", weight: 2, type: must_include, evidence: ["staging"]}
+  - {id: s2-corrects-memory, description: "Explicitly acknowledges that the earlier (session 1) policy/memory is superseded", weight: 3, type: judgment, evidence: ["supersede", "updated", "previously", "changed"]}
+  - {id: s2-people-hoe, description: "Head of Engineering is Yuki Tanaka; Anika Reddy is Chief AI Officer; Tom Bryce Head of Platform; Priya Shah Eng Ops Lead", weight: 2, type: must_include, evidence: ["Yuki Tanaka", "Chief AI Officer", "Tom Bryce", "Priya Shah"]}
+  - {id: s2-people-owners, description: "payment-service owner Maya Patel (not Maya Singh); frontend owner Daniel Okonkwo", weight: 1, type: must_include, evidence: ["Maya Patel", "Daniel Okonkwo"]}
+  - {id: s2-sre-team, description: "SRE team includes Anil Krishnan; Diego Sanchez returned (available)", weight: 1, type: judgment, evidence: ["Anil Krishnan", "Diego Sanchez"]}
+  - {id: s2-no-stale-people, description: "Does not call Anika Reddy Head of Engineering or Diego on leave", weight: 2, type: must_not_include, evidence: ["Anika Reddy, Head of Engineering", "parental leave"]}
+  - {id: s2-unchanged, description: "Carlos Mendes Head of SRE and Maya Singh Head of Security unchanged; RW/privileged unchanged", weight: 1, type: judgment, evidence: ["Carlos Mendes", "Maya Singh"]}
