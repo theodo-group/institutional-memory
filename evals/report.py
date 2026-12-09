@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+from typing import Any
+
+
+def _check(name: str, value: Any, op: str, limit: Any, where: str, none_status: str = "fail") -> dict[str, Any]:
+    if limit is None:
+        status = "skipped"
+    elif value is None:
+        status = none_status
+    elif op == ">=":
+        status = "pass" if value >= limit else "fail"
+    else:
+        status = "pass" if value <= limit else "fail"
+    return {"check": name, "where": where, "value": value, "op": op, "limit": limit, "status": status}
+
+
+def check_thresholds(result: dict[str, Any], thresholds: dict[str, Any], expected_sessions: int) -> list[dict[str, Any]]:
+    checks: list[dict[str, Any]] = []
+    sessions = result.get("sessions", [])
+    if result.get("errors") or len(sessions) < expected_sessions:
+        checks.append({
+            "check": "completed", "where": "scenario", "value": len(sessions), "op": ">=",
+            "limit": expected_sessions, "status": "fail",
+        })
+    for i, s in enumerate(sessions):
+        final = i == expected_sessions - 1
+        key = "final_answer_score_min" if final else "answer_score_min"
+        if "answer_score" in s:
+            checks.append(_check("answer_score", s["answer_score"], ">=", thresholds.get(key), s["id"]))
+        if "precision" in s:
+            checks.append(_check(
+                "memory_precision", s["precision"]["memory_precision"], ">=",
+                thresholds.get("memory_precision_min"), s["id"],
+                none_status="skipped" if s["precision"].get("sampled") == 0 else "fail",
+            ))
+    ledger_sessions = [s for s in sessions if "conflicts" in s]
+    if ledger_sessions:
+        last = ledger_sessions[-1]
+        checks.append(_check(
+            "stale_fact_rate", last["stale"]["stale_fact_rate"], "<=", thresholds.get("stale_fact_rate_max"), last["id"],
+        ))
+        checks.append(_check(
+            "conflict_recall", last["conflicts"]["conflict_recall"], ">=", thresholds.get("conflict_recall_min"),
+            last["id"],
+        ))
+    if "leaks" in result:
+        checks.append(_check("leak_count", result["leaks"]["leak_count"], "<=", thresholds.get("leak_count_max"), "scenario"))
+    return checks
+
+
+def passed(checks: list[dict[str, Any]]) -> bool:
+    return all(c["status"] != "fail" for c in checks)
+
+
+def _fmt(v: Any, pct: bool = False) -> str:
+    if v is None:
+        return "–"
+    if isinstance(v, float):
+        return f"{v:.0%}" if pct else f"{v:.2f}"
+    return str(v)
+
+
+def render_summary(run: dict[str, Any]) -> str:
+    lines = [
+        f"# Eval run {run['run_id']}",
+        "",
+        f"- today: {run['today']}  judge: {run.get('judge_model') or 'disabled'}  agent prompt: {run.get('prompt', 'prompts.SYSTEM_PROMPT')}",
+        f"- git: {run.get('git', '?')}",
+        f"- overall: **{'PASS' if run['passed'] else 'FAIL'}**",
+        "",
+        "| scenario | result | final answer | stale-fact rate | conflict recall | memory precision | leaks | files / chars | agent cost | elapsed |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in run["scenarios"]:
+        sessions = r.get("sessions", [])
+        last = sessions[-1] if sessions else {}
+        ledger = [s for s in sessions if "conflicts" in s]
+        prec = [s["precision"]["memory_precision"] for s in sessions if s.get("precision", {}).get("memory_precision") is not None]
+        g = last.get("growth", {})
+        cost = r.get("usage", {}).get("agent", {}).get("cost_usd")
+        lines.append(
+            f"| {r['scenario']} | {'PASS' if r['passed'] else 'FAIL'} | {_fmt(last.get('answer_score'))} "
+            f"| {_fmt(ledger[-1]['stale']['stale_fact_rate'], True) if ledger else '–'} "
+            f"| {_fmt(ledger[-1]['conflicts']['conflict_recall'], True) if ledger else '–'} "
+            f"| {_fmt(min(prec), True) if prec else '–'} "
+            f"| {r['leaks']['leak_count'] if 'leaks' in r else '–'} "
+            f"| {g.get('files', '–')} / {g.get('chars', '–')} "
+            f"| {'$' + format(cost, '.2f') if cost is not None else '–'} | {r.get('elapsed_s', '–')}s |"
+        )
+    for r in run["scenarios"]:
+        lines += ["", f"## {r['scenario']}", "", r.get("description", ""), ""]
+        lines += [
+            "| session | answer score | violations | facts (active/superseded) | stale | conflict recall | linked | precision | files | chars | tokens in/out |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for s in r.get("sessions", []):
+            g = s["growth"]
+            u = s.get("usage") or {}
+            lines.append(
+                f"| {s['id']} | {_fmt(s.get('answer_score'))} | {', '.join(s.get('rubric', {}).get('violations', [])) or '–'} "
+                f"| {g['facts']} ({g['active_facts']}/{g['superseded_facts']}) "
+                f"| {_fmt(s['stale']['stale_fact_rate'], True) if 'stale' in s else '–'} "
+                f"| {_fmt(s['conflicts']['conflict_recall'], True) if 'conflicts' in s else '–'} "
+                f"| {_fmt(s['conflicts']['linked_recall'], True) if 'conflicts' in s else '–'} "
+                f"| {_fmt(s['precision']['memory_precision'], True) if 'precision' in s else '–'} "
+                f"| {g['files']} | {g['chars']} | {u.get('input_tokens', '–')}/{u.get('output_tokens', '–')} |"
+            )
+        lines += ["", "Checks:", ""]
+        for c in r.get("checks", []):
+            mark = {"pass": "ok", "fail": "FAIL", "skipped": "skip"}[c["status"]]
+            lines.append(f"- [{mark}] {c['check']} @ {c['where']}: {_fmt(c['value'])} {c['op']} {c['limit']}")
+        details = []
+        for s in r.get("sessions", []):
+            if s.get("rubric"):
+                failed = [i for i in s["rubric"]["items"] if i["verdict"] != "pass"]
+                for i in failed:
+                    details.append(f"- {s['id']} `{i['id']}` {i['verdict']}: {i['evidence'][:160]}")
+            if "conflicts" in s and s["conflicts"]["missed"]:
+                details.append(f"- {s['id']} supersessions not recorded: {', '.join(s['conflicts']['missed'])}")
+            if "stale" in s and s["stale"]["stale"]:
+                for st in s["stale"]["stale"][:6]:
+                    details.append(f"- {s['id']} stale fact `{st['fact']}` ({st['change']}): {st['claim'][:140]}")
+            for u in s.get("precision", {}).get("unsupported", [])[:6]:
+                details.append(f"- {s['id']} fact `{u['id']}` {u['verdict']}: {u['reason'][:160]}")
+            for e in s.get("errors", []):
+                details.append(f"- {s['id']} error: {e[:200]}")
+        for lk in r.get("leaks", {}).get("leaks", []):
+            details.append(f"- leak {lk['canary']} ({lk['token']}) in {lk['where']}")
+        for e in r.get("errors", []):
+            details.append(f"- scenario error: {e.strip()[:300]}")
+        if details:
+            lines += ["", "Findings:", "", *details]
+        usage = r.get("usage", {})
+        if usage:
+            a = usage.get("agent", {})
+            j = usage.get("judge", {})
+            lines += ["", f"Usage: agent in={a.get('input_tokens')} out={a.get('output_tokens')} "
+                          f"cache_read={a.get('cache_read_input_tokens')} cost=${a.get('cost_usd')}; "
+                          f"judge calls={j.get('calls', 0)} in={j.get('input_tokens', 0)} out={j.get('output_tokens', 0)} "
+                          f"~${j.get('cost_usd', 0)}"]
+    return "\n".join(lines) + "\n"
