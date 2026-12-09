@@ -288,8 +288,9 @@ MEMORY_MODES = ("inline", "deferred")
 DEFERRED_MARKER = "MEMORY MODE: deferred"
 DEFERRED_TURN_NOTE = (
     f"{DEFERRED_MARKER}. This turn is ANSWER-ONLY: do not create, edit, rename or delete anything under "
-    "/mnt/memory/ now (reading is fine). Answer as soon as you have what you need; you will be asked to "
-    "record memory in the next turn."
+    "/mnt/memory/ now (reading is fine); you will be asked to record memory in the next turn. Skipping the "
+    "writes is the only shortcut: read the documents and memory as thoroughly as you would before updating "
+    "memory, and cover every change that bears on the question."
 )
 
 
@@ -546,9 +547,9 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
               "(then read the target file and INDEX.md first)."] if prefetch_text
              else ["1. Read INDEX.md in each memory mount, then only the memory files relevant to the question."])
     if docs and deferred:
-        steps.append("2. Read the documents relevant to the question. Where they contradict memory, apply the "
-                     "supersession rules from the system prompt to decide what is true now (memory itself is "
-                     "updated in the next turn).")
+        steps.append("2. Read every document that could bear on the question, as thoroughly as if you were about "
+                     "to update memory. Where they contradict memory, apply the supersession rules from the "
+                     "system prompt to decide what is true now (memory itself is updated in the next turn).")
     elif docs:
         steps.append("2. Read the documents relevant to the question. Where they contradict memory, "
                      "apply the supersession rules from the system prompt and UPDATE memory "
