@@ -331,6 +331,7 @@ class SessionResult:
     memory_error: str | None = None
     answer_phase_writes: int = 0
     answer_usage: dict[str, Any] | None = None
+    memory_changes: dict[str, Any] | None = None
 
     @property
     def answer_elapsed(self) -> float | None:
@@ -640,9 +641,11 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                     out(type="tool_use", id=getattr(event, "id", None), name=name, input=inp,
                         memory_write=written, memory_read="/mnt/memory" in str(target) and not written,
                         memq="memq" in json.dumps(inp, default=str))
-                    if written and not answer:
+                    if not answer:
                         emit(type="memory_phase", status="progress", session_id=session.id,
-                             writes=sum(1 for w in memory_writes if w["phase"] == phase), path=str(written)[:200])
+                             writes=sum(1 for w in memory_writes if w["phase"] == phase),
+                             steps=sum(1 for t in tool_events if t["phase"] == phase),
+                             path=str(written or target)[:200])
                     if "/mnt/memory" in str(target) or "/mnt/session" in str(target):
                         log(f"\n  [{name}  {str(target)[:160]}]")
                     else:
@@ -724,6 +727,12 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
             phase_start = time.perf_counter()
             emit(type="memory_phase", status="start", session_id=session.id, writable=writable)
             log("\n\nRecording memory (deferred)...\n")
+            writable_ids = {scope: r["memory_store_id"] for scope, r in scoped if r["access"] == "read_write"}
+            before: dict[str, dict[str, str]] | None = None
+            try:
+                before = {scope: fetch_store(client, sid) for scope, sid in writable_ids.items()}
+            except Exception as exc:
+                log(f"  (memory snapshot unavailable: {exc})")
             try:
                 summary, memory_stop = drive_turn(memory_phase_message(writable, tools, today), "memory")
                 result.memory_summary = summary
@@ -733,6 +742,12 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 result.memory_status = "error"
                 result.memory_error = f"{type(exc).__name__}: {exc}"
                 log(f"\n  [memory phase failed: {result.memory_error}]")
+            if before is not None:
+                try:
+                    after = {scope: fetch_store(client, sid) for scope, sid in writable_ids.items()}
+                    result.memory_changes = memory_diff(before, after)
+                except Exception as exc:
+                    log(f"  (memory diff unavailable: {exc})")
             result.timings["memory"] = round(time.perf_counter() - phase_start, 3)
     else:
         result.answer_phase_writes = len(memory_writes)
@@ -774,12 +789,34 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
         emit(type="memory_phase", status="error" if result.memory_status == "error" else "done",
              session_id=session.id, writes=phase_writes, elapsed=result.timings.get("memory"),
              summary=result.memory_summary, error=result.memory_error or result.memory_stop_reason
-             if result.memory_status == "error" else None,
+             if result.memory_status == "error" else None, changes=result.memory_changes,
              store_stats=result.store_stats, usage=result.usage)
     emit(type="final", timings=result.timings, session_id=session.id, stop_reason=stop_reason, usage=result.usage,
          errors=session_errors, memory_writes=len(memory_writes), memory_mode=memory_mode,
          memory_status=result.memory_status)
     return result
+
+
+def memory_diff(before: dict[str, dict[str, str]], after: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """What a memory phase changed, per scope: files touched and fact ids added or updated."""
+    import memory_facts as mf
+
+    def facts(files: dict[str, str]) -> dict[str, tuple]:
+        parsed, _ = mf.parse_store(files)
+        return {f.id: (f.status, f.claim, f.valid_until, f.superseded_by, f.conflict_with, f.note) for f in parsed}
+
+    out: dict[str, Any] = {"files_changed": 0, "facts_added": 0, "facts_updated": 0, "scopes": {}}
+    for scope in sorted(set(before) | set(after)):
+        b, a = before.get(scope, {}), after.get(scope, {})
+        files = sorted(p for p in set(b) | set(a) if b.get(p) != a.get(p))
+        fb, fa = facts(b), facts(a)
+        added = sorted(set(fa) - set(fb))
+        updated = sorted(i for i in set(fa) & set(fb) if fa[i] != fb[i])
+        out["scopes"][scope] = {"files": files, "added": added, "updated": updated}
+        out["files_changed"] += len(files)
+        out["facts_added"] += len(added)
+        out["facts_updated"] += len(updated)
+    return out
 
 
 class SessionRun:

@@ -187,7 +187,7 @@ def _blockers(mounted: set[str]) -> list[str]:
 
 def _job_view(job: dict[str, Any]) -> dict[str, Any]:
     keys = ("id", "session_id", "question", "tenant", "user", "memory_mode", "status", "writes", "write_log",
-            "answer_elapsed", "memory_elapsed", "summary", "error", "started", "store_stats")
+            "answer_elapsed", "memory_elapsed", "summary", "error", "started", "store_stats", "steps", "changes")
     return {k: job.get(k) for k in keys}
 
 
@@ -228,7 +228,7 @@ def post_chat(req: Any) -> Iterator[dict[str, Any]]:
     job: dict[str, Any] = {
         "id": f"job{int(time.time() * 1000)}", "session_id": None, "question": question, "tenant": tenant,
         "user": user, "memory_mode": mode, "status": "queued", "writes": 0, "write_log": [], "events": [],
-        "answer_elapsed": None, "memory_elapsed": None, "summary": None, "error": None, "started": time.time(),
+        "answer_elapsed": None, "memory_elapsed": None, "steps": 0, "changes": None, "summary": None, "error": None, "started": time.time(),
         "store_stats": {}, "finished": False,
     }
     announced = False
@@ -282,6 +282,7 @@ def post_chat(req: Any) -> Iterator[dict[str, Any]]:
             status = ev.get("status")
             if status == "progress":
                 job["writes"] = ev.get("writes", job["writes"])
+                job["steps"] = ev.get("steps", job.get("steps"))
             elif status in ("done", "error", "skipped"):
                 job["status"] = status
                 job["writes"] = ev.get("writes", job["writes"])
@@ -289,6 +290,7 @@ def post_chat(req: Any) -> Iterator[dict[str, Any]]:
                 job["summary"] = ev.get("summary")
                 job["error"] = ev.get("error") or ev.get("reason")
                 job["store_stats"] = ev.get("store_stats") or {}
+                job["changes"] = ev.get("changes")
                 record["memory_status"] = status
         elif t == "tool_use" and ev.get("phase") == "memory" and ev.get("memory_write"):
             job["write_log"].append({"name": ev.get("name"), "path": str(ev.get("memory_write"))[:300]})

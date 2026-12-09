@@ -117,8 +117,8 @@ def test_deferred_event_order_answer_done_before_memory_events():
     assert all(e.get("phase") is None for e in got[:i_done] if e["type"] in ("text", "tool_use", "status"))
     mem_tools = [e for e in got if e["type"] == "tool_use"]
     assert mem_tools and all(e["phase"] == "memory" for e in mem_tools)
-    progress = [e["writes"] for e in got if e["type"] == "memory_phase" and e["status"] == "progress"]
-    assert progress == [1, 2]
+    progress = [(e["writes"], e["steps"]) for e in got if e["type"] == "memory_phase" and e["status"] == "progress"]
+    assert progress == [(1, 1), (2, 2)]
     done = next(e for e in got if e["type"] == "memory_phase" and e["status"] == "done")
     assert done["writes"] == 2 and done["summary"] == "updated 2 facts"
     assert got[-1]["type"] == "final" and got[-1]["memory_status"] == "done"
@@ -205,3 +205,31 @@ def test_start_session_surfaces_turn1_errors():
                            tenant_id="acme", memory_mode="deferred")
     with pytest.raises(RuntimeError):
         run.wait_answer(5)
+
+
+def test_memory_diff_counts_added_and_updated_facts():
+    def block(fid, status="active", sup="none"):
+        subj = fid.split("@")[0]
+        return ("```fact\n" f"id: {fid}\nsubject: {subj}\nclaim: c.\nsource: d.md\nauthority: policy\n"
+                "effective_from: 2026-01-01\nvalid_until: open\nobserved_at: 2026-12-09\nconfidence: high\n"
+                f"status: {status}\nsuperseded_by: {sup}\nscope: org\n" "```\n")
+    before = {"org": {"/a.md": block("pol.x@2026-01-01"), "/INDEX.md": "i"}}
+    after = {"org": {"/a.md": block("pol.x@2026-01-01", "superseded", "pol.x@2026-05-01") + block("pol.x@2026-05-01"),
+                     "/INDEX.md": "i2", "/session-log.md": "- x"}}
+    d = sr.memory_diff(before, after)
+    assert d["facts_added"] == 1 and d["facts_updated"] == 1 and d["files_changed"] == 3
+    assert d["scopes"]["org"]["added"] == ["pol.x@2026-05-01"]
+
+
+def test_deferred_result_carries_memory_changes():
+    client = TurnClient([ANSWER, MEMORY])
+    snaps = iter([{"/a.md": ""}, {"/a.md": "changed"}])
+    orig = sr.fetch_store
+    sr.fetch_store = lambda c, sid: next(snaps)
+    try:
+        result = sr.run_session(client, agent_id="a", environment_id="e", stores=STORES, question="Q?", title="t",
+                                today=date(2026, 12, 9), verbose=False, report_stores=False, mount_memq=False,
+                                tenant_id="acme", memory_mode="deferred")
+    finally:
+        sr.fetch_store = orig
+    assert result.memory_changes["files_changed"] == 1

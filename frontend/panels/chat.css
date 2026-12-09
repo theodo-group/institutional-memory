@@ -28,7 +28,8 @@
 .chat .memchip.done{border-color:var(--good);color:var(--good);background:var(--good-soft)}
 .chat .memchip.error{border-color:var(--bad);color:var(--bad)}
 .chat .memchip.skipped{color:var(--muted)}
-.memdrawer .tool{display:flex;gap:6px;align-items:center;font:12px var(--mono);padding:2px 8px;border-left:3px solid var(--good);background:var(--good-soft);border-radius:6px}
+.memdrawer .tool{display:flex;gap:6px;align-items:center;font:12px var(--mono);padding:2px 8px;border-left:3px solid var(--line);background:var(--code);border-radius:6px}
+.memdrawer .tool.w{border-left-color:var(--good);background:var(--good-soft)}
 .memdrawer .tool .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .memdrawer .msg{white-space:pre-wrap;padding:8px 10px;border-radius:8px;background:var(--bg)}
 .chat .srow{display:grid;grid-template-columns:58px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin-top:8px}

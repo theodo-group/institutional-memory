@@ -28,10 +28,12 @@ const MEM_LABEL = { queued: "memory queued", writing: "remembering", done: "reme
 
 function memoryChip(onOpen) {
   const el = h("button", { class: "memchip queued", type: "button", title: "Background memory phase", onClick: () => onOpen(st) });
-  const st = { status: "queued", writes: 0, log: [], summary: null, error: null, elapsed: null, el };
+  const st = { status: "queued", writes: 0, steps: 0, changes: null, log: [], summary: null, error: null, elapsed: null, el };
   st.render = () => {
     el.className = `memchip ${st.status}`;
-    const n = st.status === "done" ? ` +${st.writes}` : st.status === "writing" && st.writes ? ` ${st.writes}` : "";
+    const c = st.changes;
+    const n = st.status === "done" && c ? ` +${c.facts_added} facts${c.facts_updated ? `, ${c.facts_updated} updated` : ""}`
+      : st.status === "writing" && st.steps ? ` · step ${st.steps}` : "";
     const t = st.elapsed != null ? ` · ${st.elapsed.toFixed(0)}s` : "";
     el.replaceChildren(icon(st.status === "error" ? "alert" : st.status === "done" ? "check" : "brain"), ` ${MEM_LABEL[st.status]}${n}${t}`);
   };
@@ -240,14 +242,16 @@ export function mount(el, ctx) {
       if (ev.type === "memory_phase") {
         if (ev.status === "start" || ev.status === "progress") mem.status = "writing";
         if (ev.writes != null) mem.writes = ev.writes;
+        if (ev.steps != null) mem.steps = ev.steps;
+        if (ev.changes) mem.changes = ev.changes;
         if (["done", "error", "skipped"].includes(ev.status)) {
           mem.status = ev.status; mem.elapsed = ev.elapsed ?? null; mem.summary = ev.summary || null; mem.error = ev.error || null;
           for (const [scope, stats] of Object.entries(ev.store_stats || {})) S.stats[scope] = stats;
           renderGauges();
         }
         if (ev.status === "unknown") mem.status = "error", mem.error = "memory job not found (server restarted?)";
-      } else if (ev.type === "tool_use" && ev.memory_write) {
-        mem.log.push({ name: ev.name, path: String(ev.memory_write) });
+      } else if (ev.type === "tool_use") {
+        mem.log.push({ name: ev.name, path: String(ev.memory_write || toolPreview(ev)), write: !!ev.memory_write });
       } else if (ev.type === "store_stats") {
         S.stats[ev.scope] = ev.stats;
         renderGauges();
@@ -259,6 +263,7 @@ export function mount(el, ctx) {
         mem.error = ev.error ?? mem.error;
         if (ev.memory_elapsed != null) mem.elapsed = ev.memory_elapsed;
         if (ev.write_log?.length) mem.log = ev.write_log;
+        if (ev.changes) mem.changes = ev.changes;
       }
       if (!disposed) mem.render();
       if (mem.drawerBody) mem.drawerBody.replaceChildren(...memoryDetail(mem));
@@ -277,13 +282,19 @@ export function mount(el, ctx) {
   }
 
   function memoryDetail(mem) {
-    const rows = mem.log.length ? mem.log.map((w) => h("div", { class: "tool w" }, icon("write"), h("b", {}, w.name), h("span", { class: "p" }, w.path)))
-      : [h("div", { class: "hint" }, mem.status === "writing" || mem.status === "queued" ? "no writes yet" : "no memory writes")];
+    const rows = mem.log.length ? mem.log.map((w) => h("div", { class: `tool ${w.write === false ? "" : "w"}`, title: w.path }, icon(w.write === false ? "term" : "write"), h("b", {}, w.name), h("span", { class: "p" }, w.path)))
+      : [h("div", { class: "hint" }, mem.status === "writing" || mem.status === "queued" ? "no steps yet" : "no memory steps")];
+    const changes = Object.entries(mem.changes?.scopes || {}).filter(([, c]) => c.files.length).map(([scope, c]) =>
+      h("div", { class: "col" }, h("div", { class: "row" }, badge("scope", scope), h("span", { class: "hint" }, `${c.files.length} file(s): ${c.files.join(", ")}`)),
+        ...c.added.map((id) => h("div", { class: "hint" }, `+ ${id}`)), ...c.updated.map((id) => h("div", { class: "hint" }, `~ ${id}`))));
     return [
-      h("div", { class: "row" }, h("b", {}, MEM_LABEL[mem.status]), h("span", { class: "hint" }, `${mem.writes} write(s)`),
+      h("div", { class: "row" }, h("b", {}, MEM_LABEL[mem.status]), h("span", { class: "hint" }, `${mem.steps || mem.log.length} step(s)`),
+        mem.changes ? h("span", { class: "hint" }, `+${mem.changes.facts_added} facts, ${mem.changes.facts_updated} updated, ${mem.changes.files_changed} files`) : null,
         mem.elapsed != null ? h("span", { class: "hint" }, `${mem.elapsed.toFixed(1)}s`) : null),
       mem.summary ? h("div", { class: "msg" }, mem.summary) : null,
       mem.error ? h("div", { class: "msg" }, badge("tone:bad", "error"), " ", mem.error) : null,
+      ...changes,
+      h("div", { class: "hint" }, "steps"),
       h("div", { class: "col" }, ...rows),
     ].filter(Boolean);
   }
@@ -300,7 +311,7 @@ export function mount(el, ctx) {
       for (const job of active || []) {
         if (!job.session_id || job.status !== "memory" || S.following.has(job.session_id) || !transcript) continue;
         const mem = memoryChip(showMemory);
-        mem.status = "writing"; mem.writes = job.writes || 0; mem.render();
+        mem.status = "writing"; mem.writes = job.writes || 0; mem.steps = job.steps || 0; mem.render();
         transcript.append(h("div", { class: "strip" }, h("span", { class: "hint", title: job.session_id }, `${job.tenant || "-"}/${job.user || "-"} · ${job.question}`), mem.el));
         followMemory(job.session_id, mem);
       }
