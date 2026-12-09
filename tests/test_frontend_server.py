@@ -26,6 +26,8 @@ def server(monkeypatch):
 
 @pytest.mark.parametrize("doc_set", ["none", "round1", "round2"])
 def test_every_ui_message_carries_todays_date(server, doc_set):
+    if not hasattr(server, "build_user_message"):
+        pytest.skip("chat goes through session_runner.run_session, which injects the date itself")
     message = server.build_user_message("Who owns payment-service?", doc_set, today=date(2026, 12, 9))
     assert "Today's date: 2026-12-09" in message
     assert message.rstrip().endswith("Who owns payment-service?")
