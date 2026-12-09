@@ -194,3 +194,11 @@ def test_bundled_memq_is_in_sync_with_sources():
 
     bundled = (Path(__file__).resolve().parent.parent / "tools" / "memq.py").read_text()
     assert bundled == build_memq.build(), "tools/memq.py is stale: run scripts/build_memq.py"
+
+
+def test_origin_trust_projected():
+    c = seed.build_round1()
+    c.execute("UPDATE facts SET origin='doc', trust='high' WHERE id='svc.frontend.owner@2026-01-01'")
+    c2 = memory_db.load(memory_db.to_md_store(c), "2026-01-15")
+    r = c2.execute("SELECT origin, trust FROM facts WHERE id='svc.frontend.owner@2026-01-01'").fetchone()
+    assert (r["origin"], r["trust"]) == ("doc", "high")

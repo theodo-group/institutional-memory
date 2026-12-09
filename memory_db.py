@@ -236,10 +236,10 @@ def load(files: dict[str, str], as_of: date | str | None = None) -> sqlite3.Conn
             seen[fid] = 0
         conn.execute(
             "INSERT INTO facts (id, subject, claim, source, authority, effective_from, valid_until, observed_at, confidence,"
-            " status, superseded_by, scope, note, entity, predicate, object_ref, path, line, conflict_with) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " status, superseded_by, scope, note, entity, predicate, object_ref, path, line, conflict_with, origin, trust) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (fid, f.subject, f.claim, f.source, f.authority, _iso(f.effective_from), _iso(f.valid_until), _iso(f.observed_at),
              f.confidence, f.status, f.superseded_by, f.scope, f.note, f.entity, f.predicate, f.object_ref, f.path, f.line,
-             ((f.conflict_with or "").split(",")[0].strip() or None)),
+             ((f.conflict_with or "").split(",")[0].strip() or None), f.origin, f.trust),
         )
     derive(conn)
     conn.execute("PRAGMA ignore_check_constraints = OFF")
@@ -258,7 +258,7 @@ def to_md_store(conn: sqlite3.Connection) -> dict[str, str]:
             id=r["id"], subject=r["subject"], claim=r["claim"], source=r["source"], authority=r["authority"],
             effective_from=d(r["effective_from"]), valid_until=d(r["valid_until"]), observed_at=d(r["observed_at"]),
             confidence=r["confidence"], status=r["status"], superseded_by=r["superseded_by"], scope=r["scope"],
-            path="", note=r["note"], entity=r["entity"], predicate=r["predicate"], object_ref=r["object_ref"],
+            path="", note=r["note"], entity=r["entity"], predicate=r["predicate"], object_ref=r["object_ref"], origin=r["origin"], trust=r["trust"],
         )
         files.setdefault(f"/{r['subject'].split('.')[0]}.md", []).append(memory_facts.render_fact(fact))
     return {p: f"# {p[1:-3]}\n\n" + "\n".join(blocks) for p, blocks in files.items()}

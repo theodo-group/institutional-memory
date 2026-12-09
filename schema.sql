@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS facts (
   entity        TEXT REFERENCES entities(id),
   predicate     TEXT,
   object_ref    TEXT REFERENCES entities(id),
+  origin        TEXT CHECK (origin IN ('doc','user','session','system')),
+  trust         TEXT CHECK (trust IN ('high','medium','low')),
   path          TEXT,
   line          INTEGER,
   conflict_with TEXT REFERENCES facts(id) DEFERRABLE INITIALLY DEFERRED,
