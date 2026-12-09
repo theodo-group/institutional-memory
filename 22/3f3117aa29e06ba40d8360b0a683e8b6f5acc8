@@ -1,0 +1,30 @@
+schema.sql
+  s_2a913f5c2b0305::t_5e5f2f3f77b8cb 1-66,68-82,84-90
+  s_2a913f5c2b0305::t_a1600703e56bf7 67,83
+tests/test_memory_db.py
+  s_2a913f5c2b0305::t_ebc960bc1b55a8 46,61
+  s_2a913f5c2b0305::t_fe14018d485922 1-45,47-60,62-103
+memory_db.py
+  s_2a913f5c2b0305::t_d949c33772f005 1-142,144-251
+  s_2a913f5c2b0305::t_ebc960bc1b55a8 143
+scripts/seed_memory_db.py
+  s_2a913f5c2b0305::t_fe14018d485922 1-160
+docs/memory-relational-model.md
+  s_2a913f5c2b0305::t_b79320099f99d4 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "223f3117aa29e06ba40d8360b0a683e8b6f5acc8",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
