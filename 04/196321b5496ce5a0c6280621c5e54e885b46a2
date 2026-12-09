@@ -1,0 +1,21 @@
+frontend/panels/chat.js
+  s_2a913f5c2b0305::t_1b95445f3b58c7 44,114-116,130,151-152
+frontend/api/chat.py
+  s_2a913f5c2b0305::t_1b95445f3b58c7 160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "04196321b5496ce5a0c6280621c5e54e885b46a2",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
