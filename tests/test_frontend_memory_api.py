@@ -44,3 +44,22 @@ def test_bad_inputs():
         memory.get_snapshot(req(source="fixture:../x"))
     with pytest.raises(ApiError):
         memory.get_snapshot(req(source="fixture:round1", as_of="nope"))
+
+
+def test_versions_requires_known_store(monkeypatch):
+    monkeypatch.setattr(memory, "_store_ids", lambda: {"org": "s1", "tenants": {}, "users": {}})
+    with pytest.raises(ApiError):
+        memory.get_versions(req(memory_id="m1"))
+    with pytest.raises(ApiError):
+        memory.get_versions(req(memory_id="m1", store_id="other"))
+
+
+def test_versions_lists_sorted(monkeypatch):
+    monkeypatch.setattr(memory, "_store_ids", lambda: {"org": "s1", "tenants": {}, "users": {}})
+    ts = lambda s: SimpleNamespace(isoformat=lambda: s)
+    mk = lambda i, t: SimpleNamespace(id=i, operation="modified", created_at=ts(t), content="c" + i,
+                                      created_by=SimpleNamespace(type="session", session_id="x"))
+    listing = SimpleNamespace(list=lambda sid, memory_id, view: [mk("b", "2026-02"), mk("a", "2026-01")])
+    monkeypatch.setattr(memory, "client", lambda: SimpleNamespace(beta=SimpleNamespace(memory_stores=SimpleNamespace(memory_versions=listing))))
+    out = memory.get_versions(req(memory_id="m1", store_id="s1"))
+    assert [v["id"] for v in out["versions"]] == ["a", "b"]
