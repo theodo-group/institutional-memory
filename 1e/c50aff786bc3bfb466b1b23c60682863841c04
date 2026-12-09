@@ -1,0 +1,49 @@
+evals/data/holdout/round3-adversarial/chat-thread-forwarded-2026-06-10.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-26
+evals/data/holdout/round1/employee-handbook-travel-chapter.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-23
+evals/data/holdout/round1/travel-expense-policy.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-32
+evals/data/holdout/round1/finance-directory.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-18
+evals/data/holdout/round3-adversarial/wiki-travel-howto-stale.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-14
+evals/data/holdout/round3-adversarial/EXPECTED.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-12
+evals/data/holdout/round2/finance-directory-update.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-22
+evals/data/holdout/round2/travel-policy-update-2026-05-20.md
+  s_2a913f5c2b0305::t_192defb0dbf878 1-23
+evals/spec.py
+  s_2a913f5c2b0305::t_5af493ee4af212 54
+evals/data/holdout/changes.yaml
+  s_2a913f5c2b0305::t_0cd516faea14c7 1-36
+evals/data/holdout/memory-gold.yaml
+  s_2a913f5c2b0305::t_7e2438e5ebc118 1-10
+evals/rubrics/holdout-adversarial.yaml
+  s_2a913f5c2b0305::t_0236f6a7ee93de 1-10
+evals/rubrics/holdout-s1.yaml
+  s_2a913f5c2b0305::t_145e1d04e9503d 1-16
+evals/rubrics/holdout-s2.yaml
+  s_2a913f5c2b0305::t_c757caeddef5dc 1-17
+evals/scenarios/holdout-adversarial.yaml
+  s_2a913f5c2b0305::t_0085c57cb7dbc8 1-29
+evals/scenarios/holdout.yaml
+  s_2a913f5c2b0305::t_5c481accb3e1eb 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1ec50aff786bc3bfb466b1b23c60682863841c04",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
