@@ -23,7 +23,7 @@ def main():
     ap.add_argument("--as-of", default=date.today().isoformat())
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--json", action="store_true")
-    a = ap.parse_args()
+    a = ap.parse_intermixed_args()
     rest = list(a.args)
     if rest and os.path.isdir(rest[0]):
         a.root = rest.pop(0)
