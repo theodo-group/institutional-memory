@@ -1,4 +1,6 @@
-.chat{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;height:100%;font:14px/1.45 var(--sans)}
+.chat{display:flex;flex-direction:column;gap:14px;height:100%;padding:14px;font:14px/1.45 var(--sans)}
+.chat > .col{flex:1}
+.chat .hist{padding:6px 0}
 .chat .col{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
 .chat .card{border:1px solid var(--line);border-radius:var(--radius);padding:10px;background:var(--panel)}
 .chat .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -19,7 +21,6 @@
 .chat .hist b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .chat .over{color:var(--bad);font-weight:700;font-size:11px}
 .chat .chat-pre{white-space:pre-wrap;word-break:break-word;font:12px var(--mono);background:var(--code);padding:8px;border-radius:6px}
-@media(max-width:900px){.chat{grid-template-columns:1fr}}
 .chat .thinking{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px;animation:chat-pulse 1.2s ease-in-out infinite}
 @keyframes chat-pulse{50%{opacity:.35}}
 .chat .memchip{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:1px 8px;background:var(--bg);color:var(--ink2);font:12px var(--sans);cursor:pointer}
@@ -36,4 +37,4 @@
 .chat .srow .gauge{min-width:0}
 .chat .srow.over-row .badge{box-shadow:0 0 0 1.5px var(--bad)}
 .chat .tr > .state{margin:auto}
-@container (max-width:720px){.chat{grid-template-columns:1fr;height:auto;min-height:100%}}
+@container (max-width:720px){.chat{padding:8px}}

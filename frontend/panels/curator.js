@@ -1,5 +1,6 @@
 import { ringHtml } from "/ui.js";
-export const meta = { id: "curator", title: "Curator", icon: "shield", order: 40 };
+export const meta = { id: "curator", title: "Curator", icon: "shield", order: 40, group: "Maintenance",
+  sections: [{ id: "run", title: "Run & proposals" }, { id: "safety", title: "Guard & snapshots" }, { id: "insights", title: "Usage & themes" }] };
 
 const OPS = {
   add: { g: "+", c: "var(--good)", t: "add" },
@@ -243,10 +244,10 @@ ${ctx?.ui?.gauge ? ctx.ui.gauge(+pct.toFixed(1), lim, "fact loss vs limit", { un
 ${S.approve === "manual" && S.source === "live" && S.accepted.size ? `<button data-deep>Apply ${S.accepted.size} approved</button>` : ""}<button class="${S.dry ? "pri" : "dng"}" data-run ${S.running ? "disabled" : ""}>${S.running ? "running…" : S.dry ? "Run (dry)" : "Run and apply"}</button></div>
 ${S.source === "live" ? `<div class="bar" style="margin-top:8px"><input data-f="prefix" value="${esc(S.prefix)}" placeholder="prefix (blank = .stores.json)" size="22"><input data-f="scope" value="${esc(S.scope)}" placeholder="org | tenant:id" size="12"><input data-f="sessions" value="${esc(S.sessions)}" placeholder="session ids (comma)" size="28"><button data-reload>load</button></div>` : ""}
 ${S.error ? `<div class="banner" style="margin-top:8px">${esc(S.error)}</div>` : ""}
-<div class="sec"><div class="pipe">${nodeHtml("light", "Light", "read", "dedupe")}<span class="arrow">→</span>${nodeHtml("rem", "REM", "read", "themes")}<span class="arrow">→</span>${nodeHtml("deep", "Deep", "write", "guard + apply")}</div></div>
-<div class="sec"><h3>Proposals <span class="hint">${S.proposals.length}</span></h3><div class="board">${COLS.map((c) => `<div class="col"><h4><span>${c}</span><span>${by[c].length}</span></h4>${by[c].map(cardHtml).join("") || '<div class="empty">—</div>'}</div>`).join("")}</div></div>
-<div class="grid2 sec"><div class="panel"><h3>Guard</h3>${guardHtml()}</div><div class="panel"><h3>Snapshots</h3>${snapsHtml()}</div></div>
-<div class="grid2 sec"><div class="panel"><h3>Usage</h3>${usageHtml()}</div><div class="panel"><h3>REM themes</h3><div class="themes">${themesHtml()}</div></div></div>
+<div class="sec" data-sec="run"><div class="pipe">${nodeHtml("light", "Light", "read", "dedupe")}<span class="arrow">→</span>${nodeHtml("rem", "REM", "read", "themes")}<span class="arrow">→</span>${nodeHtml("deep", "Deep", "write", "guard + apply")}</div></div>
+<div class="sec" data-sec="run"><h3>Proposals <span class="hint">${S.proposals.length}</span></h3><div class="board">${COLS.map((c) => `<div class="col"><h4><span>${c}</span><span>${by[c].length}</span></h4>${by[c].map(cardHtml).join("") || '<div class="empty">—</div>'}</div>`).join("")}</div></div>
+<div class="grid2 sec" data-sec="safety"><div class="panel"><h3>Guard</h3>${guardHtml()}</div><div class="panel"><h3>Snapshots</h3>${snapsHtml()}</div></div>
+<div class="grid2 sec" data-sec="insights"><div class="panel"><h3>Usage</h3>${usageHtml()}</div><div class="panel"><h3>REM themes</h3><div class="themes">${themesHtml()}</div></div></div>
 ${drawerHtml()}`;
   }
 

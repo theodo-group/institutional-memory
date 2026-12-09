@@ -1,6 +1,7 @@
-export const meta = { id: "chat", title: "Chat", icon: "chat", order: 10 };
+export const meta = { id: "chat", title: "Chat", icon: "chat", order: 10, group: "Workspace",
+  sections: [{ id: "ask", title: "Ask" }, { id: "sessions", title: "Sessions" }] };
 
-import { h, icon, badge, gauge, chip, toast, confirm, drawer, errorState, fmtUsd, empty } from "/ui.js";
+import { h, icon, badge, chip, toast, confirm, drawer, errorState, fmtUsd, empty } from "/ui.js";
 
 const STOP_TONE = { end_turn: "good", running: "info", budget_reached: "warn", retries_exhausted: "bad", terminated: "bad", stream_closed: "warn", error: "bad" };
 const STOP_LABEL = { end_turn: "done", budget_reached: "budget cap", retries_exhausted: "retries", stream_closed: "stream closed" };
@@ -58,44 +59,24 @@ function toolKind(ev) {
 export function mount(el, ctx) {
   const root = h("div", { class: "chat" });
   el.replaceChildren(root);
-  const S = { prefetch: false, memoryMode: "deferred", following: new Set(), info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
+  const S = { prefetch: false, memoryMode: "deferred", following: new Set(), info: null, selDocs: new Set(), running: false, tools: new Map(), drawer: null };
   let disposed = false;
 
-  const left = h("div", { class: "col" });
-  const right = h("div", { class: "col" });
+  const left = h("div", { class: "col", "data-sec": "ask" });
+  const right = h("div", { class: "col", "data-sec": "sessions" });
   root.append(left, right);
-  const gaugeBox = h("div", { class: "card" });
   const histBox = h("div", { class: "card" });
-  right.append(gaugeBox, histBox);
-
-  function renderGauges() {
-    gaugeBox.replaceChildren(h("div", { class: "row" }, icon("db"), h("b", {}, "Stores"),
-      S.info?.memq ? badge("tone:good", "memq") : badge("tone:warn", "no memq")));
-    for (const scope of ["org", "tenant", "user"]) {
-      const b = S.info?.budgets?.[scope];
-      if (!b) continue;
-      const st = S.stats[scope] || { files: 0, chars: 0 };
-      gaugeBox.append(h("div", { class: `srow ${st.over_budget ? "over-row" : ""}`, title: st.over_budget ? "over budget" : null },
-        badge("scope", scope), gauge(st.files, b.max_files, "files"), gauge(st.chars, b.max_chars, "chars")));
-    }
-  }
+  right.append(histBox);
 
   async function refreshHistory() {
     try {
       const { history } = await getJSON("/api/chat/history");
       histBox.replaceChildren(h("div", { class: "row" }, icon("history"), h("b", {}, "Sessions")),
-        history.length ? history.slice(0, 12).map((s) => h("div", { class: "hist", title: s.session_id || "" },
+        history.length ? history.map((s) => h("div", { class: "hist", title: s.session_id || "" },
           h("b", {}, `${s.tenant || "-"}/${s.user || "-"} · ${s.question}`),
           h("span", { class: "row" }, s.cost != null ? h("span", { class: "hint" }, fmtUsd(s.cost)) : null, stopBadge(s.stop_reason))))
           : h("div", { class: "hint" }, "none yet"));
     } catch { /* offline */ }
-  }
-
-  async function refreshStats() {
-    try {
-      S.stats = (await ctx.api("/api/chat/stats", { query: { tenant: ctx.state.tenant || "", user: ctx.state.user || "" } })).stats || {};
-      renderGauges();
-    } catch { /* ignore */ }
   }
 
   function renderSetup() {
@@ -132,7 +113,8 @@ export function mount(el, ctx) {
         title: "On: answer first, write memory in the background (same session). Off: write memory before answering.",
         onClick: (e) => { S.memoryMode = S.memoryMode === "deferred" ? "inline" : "deferred"; e.currentTarget.classList.toggle("on", S.memoryMode === "deferred"); } }),
       chip("preload", { icon: "brain", active: S.prefetch, title: "Preload relevant memory facts into the first message",
-        onClick: (e) => { S.prefetch = !S.prefetch; e.currentTarget.classList.toggle("on", S.prefetch); } }));
+        onClick: (e) => { S.prefetch = !S.prefetch; e.currentTarget.classList.toggle("on", S.prefetch); } }),
+      ...(S.info.memq ? [] : [badge("tone:warn", "no memq")]));
     drawDocs();
     input = h("textarea", { placeholder: "Ask the agent..." });
     input.value = S.info.default_question;
@@ -197,8 +179,6 @@ export function mount(el, ctx) {
         const t = S.tools.get(ev.id);
         if (t) { t.out = ev; if (ev.is_error) t.chip.classList.add("err"); }
       } else if (ev.type === "store_stats") {
-        S.stats[ev.scope] = ev.stats;
-        renderGauges();
         if (ev.live) ctx.emit("memory:changed", { scope: ev.scope });
       } else if (ev.type === "error" || ev.type === "ui.error") {
         transcript.append(h("div", { class: "msg" }, badge("tone:bad", "error"), " ", ev.message));
@@ -246,15 +226,11 @@ export function mount(el, ctx) {
         if (ev.changes) mem.changes = ev.changes;
         if (["done", "error", "skipped"].includes(ev.status)) {
           mem.status = ev.status; mem.elapsed = ev.elapsed ?? null; mem.summary = ev.summary || null; mem.error = ev.error || null;
-          for (const [scope, stats] of Object.entries(ev.store_stats || {})) S.stats[scope] = stats;
-          renderGauges();
         }
         if (ev.status === "unknown") mem.status = "error", mem.error = "memory job not found (server restarted?)";
       } else if (ev.type === "tool_use") {
         mem.log.push({ name: ev.name, path: String(ev.memory_write || toolPreview(ev)), write: !!ev.memory_write });
       } else if (ev.type === "store_stats") {
-        S.stats[ev.scope] = ev.stats;
-        renderGauges();
         if (ev.live) ctx.emit("memory:changed", { scope: ev.scope });
       } else if (ev.type === "memory_job") {
         mem.status = ["done", "error", "skipped"].includes(ev.status) ? ev.status : mem.status;
@@ -276,7 +252,6 @@ export function mount(el, ctx) {
     S.following.delete(sessionId);
     if (disposed) return;
     ctx.emit("memory:changed", {});
-    refreshStats();
     refreshHistory();
     if (mem.status === "error") toast(`Memory phase failed: ${mem.error || "unknown error"}. The answer is kept.`, "bad");
   }
@@ -333,17 +308,13 @@ export function mount(el, ctx) {
       left.replaceChildren(errorState(e, load));
       return;
     }
-    renderGauges();
     refreshHistory();
     if (!S.info.ready) { renderSetup(); return; }
     S.memoryMode = S.info.default_memory_mode || S.memoryMode;
     renderComposer();
-    refreshStats();
     resumeMemory();
   }
 
-  ctx.on("state:tenant", refreshStats);
-  ctx.on("state:user", refreshStats);
   load();
   return { unmount() { disposed = true; S.drawer?.close(); el.replaceChildren(); } };
 }

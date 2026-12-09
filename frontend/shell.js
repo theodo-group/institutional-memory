@@ -12,14 +12,16 @@ const state = {
   today: saved.today ?? null,
   max_cost_cents: saved.max_cost_cents ?? 200,
   main: saved.main || "chat",
-  side: saved.side === undefined ? "memory" : saved.side,
+  side: saved.side === undefined ? null : saved.side,
+  sections: saved.sections || {},
+  navCollapsed: !!saved.navCollapsed,
   boot: null,
 };
 Object.defineProperty(state, "maxCostCents", { get: () => state.max_cost_cents, set: (v) => setState({ max_cost_cents: v }) });
 const persist = () => {
   try {
-    const { tenant, user, today, max_cost_cents, main, side } = state;
-    localStorage.setItem(LS_KEY, JSON.stringify({ tenant, user, today, max_cost_cents, main, side }));
+    const { tenant, user, today, max_cost_cents, main, side, sections, navCollapsed } = state;
+    localStorage.setItem(LS_KEY, JSON.stringify({ tenant, user, today, max_cost_cents, main, side, sections, navCollapsed }));
   } catch {}
 };
 
@@ -120,8 +122,19 @@ const scopeParams = () => ({
 /* ------------------------------------------------------------ panels */
 
 const panels = new Map();  // id -> { id, js, css, mod, meta, view, root, inst, off: Set, error }
-const $rail = document.getElementById("tabs");
+const $nav = document.getElementById("tabs");
 const $views = document.getElementById("views");
+const $crumbs = document.getElementById("crumbs");
+const $subnav = document.getElementById("subnav");
+const GROUP_ORDER = ["Workspace", "Knowledge", "Maintenance"];
+
+const sectionsOf = (p) => p?.meta?.sections || [];
+function sectionOf(p) {
+  const secs = sectionsOf(p);
+  if (!secs.length) return null;
+  const cur = state.sections[p.id];
+  return secs.some((s) => s.id === cur) ? cur : secs[0].id;
+}
 
 function makeCtx(p) {
   const offs = p.off;
@@ -130,7 +143,9 @@ function makeCtx(p) {
     api, stream, state, setState, emit, ui, scopeParams,
     on(evt, fn) { const off = on(evt, fn); offs.add(off); return off; },
     visible: () => state.main === p.id || state.side === p.id,
-    show: (id = p.id) => select(id),
+    show: (id = p.id, section) => select(id, section),
+    section: () => sectionOf(p),
+    onSection(fn) { const off = on(`section:${p.id}`, fn); offs.add(off); return off; },
   };
 }
 
@@ -139,6 +154,13 @@ function ensureCss(p) {
   if (!document.querySelector(`link[data-panel="${p.id}"]`)) {
     document.head.append(h("link", { rel: "stylesheet", href: `${p.css}?v=${Date.now()}`, "data-panel": p.id }));
   }
+}
+
+// Panels tag blocks with data-sec="a b"; this sheet hides the blocks not in the active section.
+const $secCss = document.head.appendChild(h("style", { id: "section-css" }));
+function renderSectionCss() {
+  $secCss.textContent = [...panels.values()].flatMap((p) => sectionsOf(p).map((s) =>
+    `.view[data-panel="${p.id}"][data-section="${s.id}"] [data-sec]:not([data-sec~="${s.id}"]){display:none!important}`)).join("\n");
 }
 
 function mountPanel(p) {
@@ -171,13 +193,13 @@ async function importPanel(info, bust) {
   Object.assign(p, info);
   try {
     p.mod = await import(`${info.js}?v=${bust || info.v}`);
-    p.meta = { id: info.id, title: info.id, icon: "info", order: 99, ...(p.mod.meta || {}) };
+    p.meta = { id: info.id, title: info.id, icon: "info", order: 99, group: "Workspace", ...(p.mod.meta || {}) };
     p.error = null;
   } catch (e) {
     console.error(`panel ${info.id} failed to load`, e);
     p.mod = null;
     p.error = e;
-    p.meta = p.meta || { id: info.id, title: info.id, icon: "alert", order: 99 };
+    p.meta = p.meta || { id: info.id, title: info.id, icon: "alert", order: 99, group: "Workspace" };
   }
   panels.set(info.id, p);
   return p;
@@ -188,26 +210,63 @@ async function loadPanels() {
   state.boot = boot;
   await Promise.all(list.map((info) => importPanel(info)));
   for (const id of [...panels.keys()]) if (!list.some((x) => x.id === id)) { unmountPanel(panels.get(id)); panels.get(id).view?.remove(); panels.delete(id); }
-  renderRail();
-  layout();
+  renderSectionCss();
+  applyRoute(false);
 }
 
 function sorted() { return [...panels.values()].sort((a, b) => (a.meta.order ?? 99) - (b.meta.order ?? 99) || a.id.localeCompare(b.id)); }
+function grouped() {
+  const groups = new Map();
+  for (const p of sorted()) {
+    const g = p.meta.group || "Workspace";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(p);
+  }
+  const rank = (g) => (GROUP_ORDER.indexOf(g) + 1) || 99;
+  return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0]));
+}
 
-function renderRail() {
-  $rail.replaceChildren(...sorted().map((p, i) => {
-    const b = h("button", {
-      class: `rail-btn ${p.error ? "broken" : ""} ${state.side === p.id ? "side" : ""}`,
-      role: "tab", "aria-selected": state.main === p.id ? "true" : "false", tabindex: state.main === p.id ? "0" : "-1",
-      "aria-label": p.meta.title, "data-tip": `${p.meta.title}${i < 9 ? `  ⌥${i + 1}` : ""}${p.error ? " — failed to load" : ""}`,
-      "data-id": p.id,
-      onClick: (e) => (e.altKey || e.shiftKey ? toggleSide(p.id) : select(p.id)),
-      onContextmenu: (e) => { e.preventDefault(); toggleSide(p.id); },
-    }, icon(p.error ? "alert" : p.meta.icon));
-    if (p.badge) b.append(h("span", { class: "dot" }));
-    return b;
-  }));
+function renderNav() {
+  document.getElementById("app").classList.toggle("collapsed", state.navCollapsed);
+  const order = sorted();
+  $nav.replaceChildren(...grouped().map(([g, list]) => h("div", { class: "nav-group" },
+    h("div", { class: "nav-group-title" }, g),
+    ...list.map((p) => {
+      const i = order.indexOf(p);
+      const isMain = state.main === p.id, isSide = state.side === p.id;
+      const item = h("button", {
+        class: `nav-item ${p.error ? "broken" : ""} ${isMain ? "active" : ""} ${isSide ? "side" : ""}`,
+        "aria-current": isMain ? "page" : null,
+        "data-tip": `${p.meta.title}${i < 9 ? `  ⌥${i + 1}` : ""}${p.error ? " — failed to load" : ""}`,
+        "data-id": p.id,
+        onClick: (e) => (e.altKey || e.shiftKey ? toggleSide(p.id) : select(p.id)),
+        onContextmenu: (e) => { e.preventDefault(); toggleSide(p.id); },
+      }, icon(p.error ? "alert" : p.meta.icon), h("span", { class: "lbl" }, p.meta.title),
+        isSide ? h("span", { class: "pin", title: "Open in split view" }, icon("split")) : i < 9 ? h("kbd", {}, `⌥${i + 1}`) : null);
+      if (p.badge) item.append(h("span", { class: "dot" }));
+      const secs = sectionsOf(p);
+      const cur = sectionOf(p);
+      const sub = secs.length > 1 && (isMain || isSide) ? h("div", { class: "nav-sub" }, ...secs.map((s) => h("button", {
+        class: `nav-subitem ${cur === s.id ? "active" : ""}`, "data-id": p.id, "data-sec": s.id,
+        "aria-current": cur === s.id && isMain ? "page" : null,
+        onClick: () => select(p.id, s.id),
+      }, h("span", { class: "lbl" }, s.title)))) : null;
+      return h("div", { class: "nav-entry" }, item, sub);
+    }))));
   document.getElementById("splitBtn").setAttribute("aria-pressed", state.side ? "true" : "false");
+}
+
+function renderCrumbs() {
+  const p = panels.get(state.main);
+  if (!p) return $crumbs.replaceChildren();
+  const secs = sectionsOf(p), cur = sectionOf(p);
+  $crumbs.replaceChildren(
+    h("li", { class: "dim" }, p.meta.group || ""),
+    h("li", {}, h("button", { type: "button", onClick: () => select(p.id, secs[0]?.id) }, icon(p.meta.icon), p.meta.title)),
+    cur && secs.length > 1 ? h("li", { class: "cur" }, secs.find((s) => s.id === cur).title) : null);
+  $subnav.replaceChildren(...(secs.length > 1 ? secs.map((s) => chip(s.title, { active: s.id === cur, onClick: () => select(p.id, s.id) })) : []));
+  $subnav.hidden = secs.length < 2;
+  document.title = `${cur && secs.length > 1 ? secs.find((s) => s.id === cur).title + " · " : ""}${p.meta.title} · Institutional Memory`;
 }
 
 function layout() {
@@ -221,24 +280,62 @@ function layout() {
     p.view.hidden = !show;
     p.view.classList.toggle("side", p.id === state.side);
     p.view.style.order = p.id === state.main ? 0 : 1;
+    const sec = sectionOf(p);
+    if (sec) p.view.dataset.section = sec; else delete p.view.dataset.section;
   }
   persist();
-  renderRail();
+  renderNav();
+  renderCrumbs();
 }
 
-function select(id) {
-  if (!panels.has(id)) return;
+/* ------------------------------------------------------------ routing: #/<panel>/<section> */
+
+const routeHash = () => { const p = panels.get(state.main); const sec = sectionOf(p); return `#/${state.main}${sec && sectionsOf(p).length > 1 ? `/${sec}` : ""}`; };
+function writeHash(push) {
+  const want = routeHash();
+  if (location.hash === want) return;
+  history[push ? "pushState" : "replaceState"](null, "", `${location.pathname}${location.search}${want}`);
+}
+function applyRoute(push = false) {
+  const m = /^#\/([^/?]+)(?:\/([^/?]+))?/.exec(location.hash);
+  if (m && panels.has(m[1])) {
+    const patch = { main: m[1] };
+    if (state.side === m[1]) patch.side = state.main;
+    if (m[2]) patch.sections = { ...state.sections, [m[1]]: m[2] };
+    setState(patch);
+  }
+  layout();
+  writeHash(push);
+}
+window.addEventListener("popstate", () => applyRoute(false));
+window.addEventListener("hashchange", () => applyRoute(false));
+
+function select(id, section) {
+  const p = panels.get(id);
+  if (!p) return;
+  const before = sectionOf(p);
   const patch = { main: id };
   if (state.side === id) patch.side = state.main;
+  if (section && sectionsOf(p).some((s) => s.id === section)) patch.sections = { ...state.sections, [id]: section };
+  const wasMain = state.main;
   setState(patch);
   layout();
-  emit("panel:show", { id });
+  writeHash(true);
+  if (wasMain !== id) emit("panel:show", { id });
+  const after = sectionOf(p);
+  if (after !== before) emit(`section:${id}`, after);
 }
 function toggleSide(id) {
   if (id === state.main) return;
   setState({ side: state.side === id ? null : id });
   layout();
   if (state.side) emit("panel:show", { id: state.side });
+}
+function stepSection(d) {
+  const p = panels.get(state.main), secs = sectionsOf(p);
+  if (secs.length < 2) return;
+  const i = secs.findIndex((s) => s.id === sectionOf(p));
+  select(p.id, secs[(i + d + secs.length) % secs.length].id);
 }
 
 async function hotSwapPanel(path) {
@@ -248,10 +345,54 @@ async function hotSwapPanel(path) {
   const wasMounted = !!known.inst;
   unmountPanel(known);
   await importPanel(known, Date.now());
+  renderSectionCss();
   if (wasMounted) mountPanel(known);
-  renderRail(); layout();
+  layout();
   toast(`${known.meta.title} reloaded`, "info", 1400);
 }
+
+/* ------------------------------------------------------------ command palette */
+
+const $pal = document.getElementById("palette"), $palIn = document.getElementById("paletteInput"), $palList = document.getElementById("paletteList");
+let palItems = [], palSel = 0;
+function paletteEntries() {
+  const out = [];
+  for (const p of sorted()) {
+    const secs = sectionsOf(p);
+    if (secs.length > 1) for (const s of secs) out.push({ label: `${p.meta.title} › ${s.title}`, hint: p.meta.group, icon: p.meta.icon, run: () => select(p.id, s.id) });
+    else out.push({ label: p.meta.title, hint: p.meta.group, icon: p.meta.icon, run: () => select(p.id) });
+    if (p.id !== state.main) out.push({ label: `Open ${p.meta.title} in split view`, hint: "Layout", icon: "split", run: () => { setState({ side: p.id }); layout(); } });
+  }
+  if (state.side) out.push({ label: "Close split view", hint: "Layout", icon: "split", run: () => { setState({ side: null }); layout(); } });
+  out.push({ label: state.navCollapsed ? "Expand sidebar" : "Collapse sidebar", hint: "Layout", icon: "chev", run: toggleNav });
+  out.push({ label: "Toggle light / dark", hint: "Appearance", icon: "sparkle", run: toggleTheme });
+  if (state.today) out.push({ label: "Reset as-of date to today", hint: "Context", icon: "calendar", run: () => { setState({ today: null }); renderDate(); } });
+  out.push({ label: "Use org scope only", hint: "Context", icon: "org", run: () => { setState({ tenant: null, user: null }); renderScope(); } });
+  return out;
+}
+function renderPalette() {
+  const q = $palIn.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  palItems = paletteEntries().filter((e) => q.every((w) => `${e.label} ${e.hint}`.toLowerCase().includes(w)));
+  palSel = Math.min(palSel, Math.max(0, palItems.length - 1));
+  $palList.replaceChildren(...(palItems.length ? palItems.map((e, i) => h("li", {
+    role: "option", "aria-selected": i === palSel ? "true" : "false", class: i === palSel ? "sel" : "",
+    onMousemove: () => { if (palSel !== i) { palSel = i; renderPalette(); } },
+    onClick: () => runPalette(i),
+  }, icon(e.icon), h("span", { class: "lbl" }, e.label), h("span", { class: "dim" }, e.hint))) : [h("li", { class: "dim empty" }, "No match")]));
+  $palList.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+}
+function openPalette() { closePops(); $pal.hidden = false; $palIn.value = ""; palSel = 0; renderPalette(); $palIn.focus(); }
+function closePalette() { $pal.hidden = true; }
+function runPalette(i) { const e = palItems[i]; closePalette(); e?.run(); }
+$palIn.addEventListener("input", () => { palSel = 0; renderPalette(); });
+$palIn.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); palSel = Math.min(palItems.length - 1, palSel + 1); renderPalette(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); palSel = Math.max(0, palSel - 1); renderPalette(); }
+  else if (e.key === "Enter") { e.preventDefault(); runPalette(palSel); }
+  else if (e.key === "Escape") { e.preventDefault(); closePalette(); }
+});
+$pal.addEventListener("click", (e) => { if (e.target === $pal) closePalette(); });
+document.getElementById("paletteBtn").onclick = openPalette;
 
 /* ------------------------------------------------------------ top bar */
 
@@ -341,8 +482,8 @@ async function loadStatus() {
     state.status = s;
     state.ready = !!(s.api_key && s.agent_id && s.environment_id && s.memory_store_id);
     $health.querySelector(".led").className = `led ${state.ready ? "ok" : s.api_key ? "warn" : "bad"}`;
-    $health.querySelector(".lbl").textContent = state.ready ? "" : s.api_key ? "Setup needed" : "No API key";
-    $health.title = state.ready ? "Connected" : "";
+    $health.querySelector(".lbl").textContent = state.ready ? "Connected" : s.api_key ? "Setup needed" : "No API key";
+    $health.dataset.tip = state.ready ? "Connected" : s.api_key ? "Setup needed" : "No API key";
     emit("status", s);
   } catch (e) {
     $health.querySelector(".led").className = "led bad";
@@ -357,7 +498,7 @@ $health.onclick = async (e) => {
   const { routes = [] } = await api("/api/dev/routes").catch(() => ({}));
   const { api_errors = {} } = await api("/api/dev/panels").catch(() => ({}));
   const row = (k, v) => [h("dt", {}, k), h("dd", { title: v || "" }, v || "—")];
-  const pop = h("div", { class: "pop" },
+  const pop = h("div", { class: "pop up" },
     h("dl", {},
       row("API key", s.api_key ? "set" : "missing"),
       row("Agent", s.agent_id), row("Environment", s.environment_id), row("Org store", s.stores?.org || s.memory_store_id),
@@ -375,7 +516,7 @@ async function runSetup(e) {
   try { await api("/api/setup", { body: {} }); closePops(); await loadStatus(); toast("Agent and memory created", "good"); }
   catch (err) { toast(err.message, "bad"); btn.disabled = false; }
 }
-function closePops() { document.querySelectorAll("#top .pop").forEach((p) => p.remove()); }
+function closePops() { document.querySelectorAll(".pop").forEach((p) => p.remove()); }
 document.addEventListener("click", (e) => { if (!e.target.closest(".pop")) closePops(); });
 
 document.getElementById("splitBtn").onclick = () => {
@@ -383,11 +524,14 @@ document.getElementById("splitBtn").onclick = () => {
   else setState({ side: sorted().find((p) => p.id !== state.main && p.id === (saved.lastSide || "memory"))?.id || sorted().find((p) => p.id !== state.main)?.id || null });
   layout();
 };
-document.getElementById("themeBtn").onclick = () => {
+function toggleNav() { setState({ navCollapsed: !state.navCollapsed }); renderNav(); }
+document.getElementById("collapseBtn").onclick = toggleNav;
+function toggleTheme() {
   const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
   try { localStorage.setItem("im.theme", document.documentElement.dataset.theme); } catch {}
-};
+}
+document.getElementById("themeBtn").onclick = toggleTheme;
 
 on("state:today", () => renderDate());
 on("state:tenant", () => renderScope());
@@ -396,26 +540,28 @@ on("state:max_cost_cents", () => renderCap());
 
 /* ------------------------------------------------------------ keyboard */
 
-$rail.addEventListener("keydown", (e) => {
-  const btns = [...$rail.querySelectorAll(".rail-btn")];
+$nav.addEventListener("keydown", (e) => {
+  const btns = [...$nav.querySelectorAll(".nav-item, .nav-subitem")];
   const i = btns.indexOf(document.activeElement);
   if (i < 0) return;
   let j = null;
-  if (e.key === "ArrowDown" || e.key === "ArrowRight") j = (i + 1) % btns.length;
-  else if (e.key === "ArrowUp" || e.key === "ArrowLeft") j = (i - 1 + btns.length) % btns.length;
+  if (e.key === "ArrowDown") j = (i + 1) % btns.length;
+  else if (e.key === "ArrowUp") j = (i - 1 + btns.length) % btns.length;
   else if (e.key === "Home") j = 0;
   else if (e.key === "End") j = btns.length - 1;
   if (j == null) return;
   e.preventDefault();
   btns[j].focus();
-  select(btns[j].dataset.id);
-  $rail.querySelector(`[data-id="${btns[j].dataset.id}"]`)?.focus();
 });
 document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); $pal.hidden ? openPalette() : closePalette(); return; }
   if (!e.altKey || e.metaKey || e.ctrlKey) return;
   const n = /^Digit([1-9])$/.exec(e.code)?.[1];
   if (n) { const p = sorted()[+n - 1]; if (p) { e.preventDefault(); select(p.id); } }
   else if (e.code === "Backslash") { e.preventDefault(); document.getElementById("splitBtn").click(); }
+  else if (e.code === "BracketRight") { e.preventDefault(); stepSection(1); }
+  else if (e.code === "BracketLeft") { e.preventDefault(); stepSection(-1); }
+  else if (e.code === "KeyB") { e.preventDefault(); toggleNav(); }
 });
 
 /* ------------------------------------------------------------ live reload */

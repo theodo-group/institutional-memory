@@ -16,25 +16,38 @@ Local test UI: a stdlib HTTP server plus a vanilla-JS shell that loads one ES mo
 ## Layout
 
 ```
-┌──┬──────────────────────────────────────────────────────────────┐
-│◉ │ Institutional Memory │ (org)(acme)(alice) │ 📅 date │ $2 │ ● │  top bar (shared)
-│💬├──────────────────────────────────┬───────────────────────────┤
-│🧠│                                  │                           │
-│🧹│      main panel                  │   side panel (optional)   │
-│✓ │                                  │                           │
-│  │                                  │                           │
-│▥ │                                  │                           │
-│◐ │                                  │                           │
-└──┴──────────────────────────────────┴───────────────────────────┘
+┌─────────────────┬──────────────────────────────────────────────────────────┐
+│ ◉ Inst. Memory ▯│ Knowledge / Memory / Facts   SCOPE (org)(acme)+  AS OF 📅  CAP $2 │
+│ 🔍 Go to…    ⌘K ├────────────────────────────────┬─────────────────────────┤
+│ WORKSPACE       │                                │                         │
+│  💬 Chat        │      main panel                │  side panel (optional)  │
+│ KNOWLEDGE       │      (active section only)     │                         │
+│  🧠 Memory      │                                │                         │
+│   │ Facts       │                                │                         │
+│   │ Graph & hist│                                │                         │
+│   │ Stores      │                                │                         │
+│ MAINTENANCE     │                                │                         │
+│  🛡 Curator     │                                │                         │
+│ ● Status   ▥ ◐  │                                │                         │
+└─────────────────┴────────────────────────────────┴─────────────────────────┘
 ```
 
-- **Left rail**: one icon tab per panel. Hover shows the title. Arrow keys move between tabs and `⌥1`…`⌥9` jumps to a tab. ⌥-click, shift-click or right-click pins a panel to the side. `⌥\` or ▥ toggles the split. ◐ switches between light and dark.
-- **Top bar**, shared by every panel:
+Feature map:
+
+| group | panel | sections |
+| --- | --- | --- |
+| Workspace | Chat | Ask (composer + transcript), Sessions (history) |
+| Knowledge | Memory | Facts (by subject, as-of scrubber), Graph & history (relations, supersessions), Stores (budgets, focus a store) |
+| Maintenance | Curator | Run & proposals (pipeline + board), Guard & snapshots, Usage & themes |
+
+- **Sidebar**: panels grouped by `meta.group`; the open panel (main or side) lists its sections underneath. `⌥1`…`⌥9` jumps to a panel, `⌥[` / `⌥]` steps through sections, arrow keys move focus in the list. ⌥-click, shift-click or right-click pins a panel to the side. `⌥\` or ▥ toggles the split, `⌥B` or ▯ collapses the sidebar to icons, ◐ switches light/dark. The status dot in the footer opens ids, routes, failed API modules and the *Create agent & memory* button.
+- **Routing**: the URL hash is `#/<panel>/<section>`. Back/forward and deep links work; the main panel and each panel's last section are also persisted in `localStorage`.
+- **Command palette** (`⌘K` / `Ctrl+K`, or *Go to…*): every panel and section, split-view and layout actions, theme, context resets.
+- **Top bar**: breadcrumb (group / panel / section), then the context shared by every panel:
   - Scope chips: org is always on. Tenant and user chips act as radio buttons and come from `.stores.json`, falling back to `.memory_store_id`. `+` creates a tenant or user store through `POST /api/stores`.
   - As-of date: shown in amber when it is not today.
-  - Spend-cap chip.
-  - Health dot: click it to see ids, routes and API modules that failed to load. When setup is needed, it also offers a *Create agent & memory* button.
-- **Phone width** (640px or narrower): the rail becomes a bottom tab bar and the side panel is hidden. Each panel's root is an `inline-size` container, so panels use `@container (max-width: …)` to restack when shown in the narrow side pane.
+  - Spend cap per session.
+- **Phone width** (640px or narrower): the sidebar becomes a bottom tab bar, sections become a chip strip under the top bar, and the side panel is hidden. Each panel's root is an `inline-size` container, so panels use `@container (max-width: …)` to restack when shown in the narrow side pane.
 - A panel stays mounted once it has been shown. Switching tabs hides it, so streams keep running.
 
 ## Adding an API module
@@ -63,7 +76,11 @@ ROUTES = {"GET /api/thing/{id}": get_thing, "POST /api/thing/run": run}
 `frontend/panels/<id>.js`. An optional `frontend/panels/<id>.css` is linked automatically and hot-swapped.
 
 ```js
-export const meta = { id: "memory", title: "Memory", icon: "brain", order: 20 };   // icon: a name from ui.ICONS
+export const meta = {
+  id: "memory", title: "Memory", icon: "brain", order: 20,   // icon: a name from ui.ICONS
+  group: "Knowledge",                                         // Workspace | Knowledge | Maintenance (others sort last)
+  sections: [{ id: "facts", title: "Facts" }, { id: "graph", title: "Graph & history" }],   // optional
+};
 export function mount(el, ctx) {
   el.append(ctx.ui.loading());
   const off = ctx.on("state:tenant", () => refresh());   // auto-removed on unmount
@@ -77,12 +94,15 @@ export function mount(el, ctx) {
 | --- | --- |
 | `api(path, {body, query, method, signal})` | fetches JSON and throws `Error(msg)` with `.status` when the request fails. Passing a body makes it a POST |
 | `stream(path, body, onEvent, {signal})` | sends a POST and calls `onEvent(obj)` for each NDJSON line. Resolves to the last event |
-| `state` | `{tenant, user, today, max_cost_cents, main, side, status, ready}`. `today` is `null` for the real date. `status` is `/api/status` |
+| `state` | `{tenant, user, today, max_cost_cents, main, side, sections, navCollapsed, status, ready}`. `today` is `null` for the real date. `status` is `/api/status` |
 | `setState(patch)` | updates the shared state and emits `state:<key>` plus `state` with `{changed, state}` |
 | `scopeParams()` | `{tenant, user, today, max_cost_cents}`, ready to spread into a request body or query |
 | `on(evt, fn)` / `emit(evt, data)` | cross-panel bus. Shell events: `status`, `state`, `state:<key>`, `panel:show`, `server:restarted` |
 | `ui` | `/ui.js`. A panel can also `import { badge, gauge } from "/ui.js"` |
-| `visible()`, `show(id)` | checks whether this panel is on screen, or switches the main tab |
+| `visible()`, `show(id, section)` | checks whether this panel is on screen, or switches the main panel (and section) |
+| `section()`, `onSection(fn)` | active section id of this panel, and a listener for section changes |
+
+Sections: tag any element with `data-sec="facts graph"` and the shell hides it unless one of those sections is active; untagged elements always show, so a shared toolbar needs no tag. This works with `innerHTML` re-renders because the filtering is pure CSS. `ctx.section()` returns the active section and `ctx.onSection(fn)` fires on change, for panels that want to lazy-load per section.
 
 Cross-panel conventions: `memory:changed` (after any write), `memory:focus` `{path}` (open a note), `chat:running` (bool).
 

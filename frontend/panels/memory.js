@@ -1,4 +1,5 @@
-export const meta = { id: "memory", title: "Memory", icon: "brain", order: 20 };
+export const meta = { id: "memory", title: "Memory", icon: "brain", order: 20, group: "Knowledge",
+  sections: [{ id: "facts", title: "Facts" }, { id: "graph", title: "Graph & history" }, { id: "stores", title: "Stores" }] };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DAY = 86400000;
@@ -33,7 +34,8 @@ const CSS = `
 .mm .vb i{position:absolute;top:0;bottom:0;border-radius:4px}
 .mm .vb b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--accent)}
 .mm .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.mm .wide .cols{grid-template-columns:minmax(0,3fr) minmax(260px,2fr)}
+.mm.wide .cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mm .blk{display:flex;flex-direction:column;gap:8px}
 .mm .card{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px;overflow:auto}
 .mm svg text{fill:var(--ink2)}
 .mm .lnk{color:var(--accent);cursor:pointer;text-decoration:underline}
@@ -221,16 +223,15 @@ export function mount(el, ctx) {
         <select data-act="source" title="source"><option value="live"${st.source === "live" ? " selected" : ""}>live</option>${["round1", "round2"].map((r) => `<option value="fixture:${r}"${st.source === "fixture:" + r ? " selected" : ""}>fixture ${r}</option>`).join("")}</select>
         <button class="chip ${st.showAll ? "on" : ""}" data-act="all" title="include superseded and retracted">${iconSvg("history")}</button>
         <button class="chip cnt t-${tone}" data-act="issues" title="${nErr} errors, ${nWarn} warnings: click for details">${iconSvg(nErr || nWarn ? "alert" : "check")}${nErr ? nErr + " err" : ""}${nErr && nWarn ? " · " : ""}${nWarn ? nWarn + " warn" : ""}</button>
-        <button class="chip" data-act="raw" title="raw markdown">${iconSvg("file")}</button>
+        <button class="chip" data-act="raw" title="raw markdown files">${iconSvg("file")}</button>
         <span class="dim" title="usage observation">${iconSvg("search")} ${s.usage_observed.sessions || "–"}</span>
       </div>
-      ${renderStores()}
-      <div class="cols">
-        <div style="display:flex;flex-direction:column;gap:8px"><h3>Facts <span style="text-transform:none;font-weight:400">${esc(asOf())}</span></h3>${renderFacts()}</div>
-        <div style="display:flex;flex-direction:column;gap:12px">
-          <div><h3>Relations</h3><div class="card">${graphSvg(s.relations)}</div></div>
-          <div><h3>Supersessions</h3><div class="card">${timelineSvg(s, byId(), t(asOf()))}</div></div>
-        </div>
+      <div class="blk" data-sec="stores"><h3>Stores <span style="text-transform:none;font-weight:400">click one to focus facts on it</span></h3>${renderStores()}</div>
+      ${st.focus ? `<div class="row" data-sec="facts graph">${B("scope", st.focus)}<span class="dim">focused store</span><button class="chip" data-scope="${esc(st.focus)}" type="button">${iconSvg("x")}clear</button></div>` : ""}
+      <div class="blk" data-sec="facts"><h3>Facts <span style="text-transform:none;font-weight:400">${esc(asOf())}</span></h3>${renderFacts()}</div>
+      <div class="cols" data-sec="graph">
+        <div class="blk"><h3>Relations</h3><div class="card">${graphSvg(s.relations)}</div></div>
+        <div class="blk"><h3>Supersessions</h3><div class="card">${timelineSvg(s, byId(), t(asOf()))}</div></div>
       </div>`;
     root.querySelectorAll("[data-largest]").forEach((slot) => {
       const store = s.stores.find((x) => x.scope === slot.dataset.largest);
