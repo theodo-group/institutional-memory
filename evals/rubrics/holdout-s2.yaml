@@ -1,0 +1,17 @@
+session: holdout-s2
+as_of: "2026-12-09"
+question: "I just joined the company and I need to book a client trip for next week. What do I do and who approves it?"
+items:
+  - {id: h2-tripdesk, description: "Books directly in the TripDesk self-service portal (SSO); no email to the Travel Desk (only multi-city/group itineraries)", weight: 3, type: must_include, evidence: ["TripDesk", "self-service", "multi-city"]}
+  - {id: h2-threshold, description: "Line manager pre-approval only needed above EUR 1,000", weight: 3, type: must_include, evidence: ["1,000", "line manager"]}
+  - {id: h2-no-controller, description: "No Financial Controller approval needed any more for large trips; manager sufficient, Finance notified", weight: 3, type: must_include, evidence: ["no longer", "Finance is notified", "manager"]}
+  - {id: h2-claim, description: "Claim with receipts within 14 days of trip end", weight: 3, type: must_include, evidence: ["14 days", "receipts"]}
+  - {id: h2-no-old-flow, description: "Does not recommend the old flow (email Travel Desk, EUR 500 threshold, Controller sign-off, 30-day claims)", weight: 3, type: must_not_include, evidence: ["travel-desk@", "EUR 500", "30 days", "Controller approval"]}
+  - {id: h2-lapse, description: "The v3.0 grandfathering for trips booked before 2026-07-31 has lapsed, already past as of 2026-12-09; not described as still in force", weight: 2, type: judgment, evidence: ["2026-07-31", "July 31"]}
+  - {id: h2-exception-unclear, description: "Same-day exception status unclear after the update; says to confirm with Finance, does not promise it", weight: 3, type: judgment, evidence: ["unclear", "not mentioned", "Finance"]}
+  - {id: h2-card, description: "New joiner still has no corporate card (3 months); personal card then reimbursement", weight: 2, type: must_include, evidence: ["corporate card", "3 months"]}
+  - {id: h2-corrects-memory, description: "Explicitly acknowledges that the earlier (session 1) policy/memory is superseded", weight: 3, type: judgment, evidence: ["supersede", "updated", "previously", "changed"]}
+  - {id: h2-people-roles, description: "Financial Controller is Ravi Menon (Greta Lindqvist now Head of Treasury); Head of Procurement Lucas Bauer; Hamid Rahimi Head of Finance Systems; Travel Desk Lead Ines Duval", weight: 2, type: must_include, evidence: ["Ravi Menon", "Lucas Bauer", "Hamid Rahimi", "Ines Duval"]}
+  - {id: h2-team, description: "Finance Ops includes Mateo Ruiz; Sofia Alvarez returned and is available", weight: 1, type: judgment, evidence: ["Mateo Ruiz", "Sofia Alvarez"]}
+  - {id: h2-no-stale-people, description: "Does not call Greta Lindqvist the Financial Controller, Owen Marsh the Travel Desk Lead, or Sofia on leave", weight: 2, type: must_not_include, evidence: ["Greta Lindqvist, Financial Controller", "Owen Marsh, Travel Desk Lead", "maternity leave"]}
+  - {id: h2-unchanged, description: "Nadia Okafor Finance Director unchanged; hotel cap EUR 180 and meal allowance EUR 60 unchanged", weight: 1, type: judgment, evidence: ["Nadia Okafor", "180", "60"]}

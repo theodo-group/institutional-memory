@@ -51,6 +51,7 @@ class Scenario:
     precision_sessions: list[str] = field(default_factory=list)
     references: list[str] = field(default_factory=list)
     adversarial: dict[str, Any] | None = None
+    split: str | None = None
 
     def session_ids(self) -> list[str]:
         return [s.id for s in self.sessions]

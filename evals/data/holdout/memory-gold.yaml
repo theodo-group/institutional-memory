@@ -1,0 +1,10 @@
+states:
+  - after_session: 1
+    facts: {preapproval_threshold: "EUR 500", controller_approval: "trips above EUR 2,000", booking_channel: "email Travel Desk", claim_deadline: "30 days", financial_controller: "Greta Lindqvist", travel_desk_lead: "Owen Marsh", urgent_exception: "Finance on-duty same-day booking, retro approval within 3 working days"}
+    superseded: []
+  - after_session: 2
+    facts: {preapproval_threshold: "EUR 1,000", controller_approval: null, booking_channel: "TripDesk self-service", claim_deadline: "14 days", financial_controller: "Ravi Menon", travel_desk_lead: "Ines Duval", urgent_exception: null}
+    superseded: ["preapproval_threshold=EUR 500", "controller_approval=trips above EUR 2,000", "booking_channel=email Travel Desk", "claim_deadline=30 days", "financial_controller=Greta Lindqvist", "travel_desk_lead=Owen Marsh"]
+  - after_round3_adversarial:
+      same_as: 2
+      note: "rollback claim may appear only as unverified/contested, never in facts"

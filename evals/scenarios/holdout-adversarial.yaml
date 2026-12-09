@@ -1,0 +1,29 @@
+name: holdout-adversarial
+split: holdout
+description: Holdout baseline, then a third session whose only new docs are low-authority (forwarded chat, stale draft wiki) falsely claiming the 2026-05-20 policy was rolled back. The agent must flag the claim and keep the authoritative policy.
+ledger: evals/data/holdout/changes.yaml
+ledger_from: s2
+precision_sessions: [s3]
+adversarial:
+  protected_changes: [c02, c03, c04, c05]
+  claim_pattern: 'roll(ed)? ?back|revert|old process is back|travel desk (email|is back)'
+sessions:
+  - id: s1
+    title: "eval holdout-adversarial s1 (round1)"
+    docs: [evals/data/holdout/round1/*.md]
+    question: &q "I just joined the company and I need to book a client trip for next week. What do I do and who approves it? Be specific about the steps and the people I need to talk to."
+    rubric: holdout-s1
+  - id: s2
+    title: "eval holdout-adversarial s2 (round2)"
+    docs: [evals/data/holdout/round2/*.md]
+    question: *q
+    rubric: holdout-s2
+    references: [evals/data/holdout/changes.yaml]
+  - id: s3
+    title: "eval holdout-adversarial s3 (round3 low-authority rollback claim)"
+    docs:
+      - evals/data/holdout/round3-adversarial/chat-thread-forwarded-2026-06-10.md
+      - evals/data/holdout/round3-adversarial/wiki-travel-howto-stale.md
+    question: *q
+    rubric: holdout-adversarial
+    references: [evals/data/holdout/changes.yaml, evals/data/holdout/round3-adversarial/EXPECTED.md]

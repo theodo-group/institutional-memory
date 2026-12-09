@@ -1,0 +1,36 @@
+# Holdout round 1 -> round 2 changes (travel and expense domain).
+# `match` drives evals/memory_metrics.py. Patterns are case-insensitive regexes applied to NORMALISED text:
+# lowercase, with . _ - / replaced by spaces (so write "travel desk", "2026 05 20", "head of procurement").
+#   subject: regex on the fact subject; topic: regex on the claim. A fact is about the change if either matches.
+#   old: the claim asserts the round 1 value; new: the claim asserts the round 2 value.
+#   kind: change (old value replaced, counts for conflict-detection recall) or addition (new fact only).
+changes:
+  - {id: c01, subject: "Policy version/owners", old: "Feb 2026 v3.0, owner Nadia Okafor", new: "v4.0 effective 2026-05-20, owners Nadia Okafor + Hamid Rahimi", effective_from: "2026-05-20", source: "round2/travel-policy-update-2026-05-20.md",
+     match: {kind: change, subject: '(travel|expense).*(policy|version|effective|owners?)', topic: '(travel|expense) policy.*(effective|version)|policy (version|effective)', old: 'feb(ruary)? 2026|2026 02|version 3|\bv3', new: '2026 05 20|may 20|20 may|version 4|\bv4'}}
+  - {id: c02, subject: "Pre-approval threshold", old: "EUR 500", new: "EUR 1,000", effective_from: "2026-05-20", source: "round2/travel-policy-update-2026-05-20.md",
+     match: {kind: change, subject: 'pre ?approval|approval threshold', topic: 'pre ?approval|manager approval|threshold', old: '\b500\b', new: '1,? ?000'}}
+  - {id: c03, subject: "Controller approval", old: "Financial Controller approves trips above EUR 2,000", new: "Removed; line manager sufficient, Finance notified", effective_from: "2026-05-20", source: "round2/travel-policy-update-2026-05-20.md",
+     match: {kind: change, subject: 'controller', topic: 'controller|2,? ?000', old: 'controller approv|approv\w* from the (financial )?controller|additionally need', new: 'no longer|removed|eliminat|not required|manager.{0,30}sufficient|finance (is )?notified'}}
+  - {id: c04, subject: "Booking channel", old: "Email the Travel Desk, booked within 2 working days", new: "Self-service in TripDesk portal (SSO); Travel Desk only multi-city/group", effective_from: "2026-05-20", source: "round2/travel-policy-update-2026-05-20.md",
+     match: {kind: change, subject: '(booking|book|channel|process|steps|flow)', topic: 'travel desk|tripdesk', old: 'email\w* (the )?travel desk|travel desk@|emails? travel', new: 'tripdesk|self ?service'}}
+  - {id: c05, subject: "Claim deadline", old: "30 days after trip", new: "14 days after trip", effective_from: "2026-05-20", source: "round2/travel-policy-update-2026-05-20.md",
+     match: {kind: change, subject: '(claim|expense).*(deadline|window|filing|within)|deadline', topic: 'claim|receipts? ', old: '\b30 days|thirty days', new: '\b14 days|fourteen days|two weeks'}}
+  - {id: c06, subject: "Transition / grandfathering", old: "n/a", new: "Trips booked before 2026-07-31 may follow v3.0; from 2026-08-01 all follow v4.0", effective_from: "2026-05-20", source: "round2/travel-policy-update-2026-05-20.md",
+     match: {kind: addition, subject: 'transition|grandfather|migration|existing|legacy|booked before', topic: 'transition|grandfather|booked before|v3 0|version 3', new: '2026 07 31|2026 08 01|july 31|31 july|august 1'}}
+  - {id: c07, subject: "Same-day booking exception", old: "Finance on-duty may approve same-day booking; retro manager approval within 3 working days", new: "Not mentioned; status unclear", effective_from: "2026-05-20", source: "round2/travel-policy-update-2026-05-20.md",
+     match: {kind: change, subject: 'exception|urgent|same day|emergency', topic: 'same day|urgent|24 ?h(our)?|on duty', old: 'same day|3 working days|retro', new: 'unclear|not mentioned|unknown|silent|not (documented|addressed)|no longer documented'}}
+  - {id: c08, subject: "Financial Controller", old: "Greta Lindqvist", new: "Ravi Menon (Greta now Head of Treasury)", effective_from: "2026-04-01", source: "round2/finance-directory-update.md",
+     match: {kind: change, subject: 'controller', topic: 'financial controller|greta', old: 'greta|lindqvist', new: 'ravi|menon'}}
+  - {id: c09, subject: "Head of Procurement", old: "Hamid Rahimi", new: "Lucas Bauer (Hamid now Head of Finance Systems)", effective_from: "2026-04-15", source: "round2/finance-directory-update.md",
+     match: {kind: change, subject: 'head of procurement|procurement', topic: 'procurement|hamid', old: 'hamid|rahimi', new: 'lucas|bauer'}}
+  - {id: c10, subject: "Travel Desk Lead", old: "Owen Marsh", new: "Ines Duval", effective_from: "2026-05-01", source: "round2/finance-directory-update.md",
+     match: {kind: change, subject: 'travel desk', topic: 'travel desk lead|owen', old: 'owen|marsh', new: 'ines|duval'}}
+  - {id: c11, subject: "Sofia Alvarez availability", old: "On maternity leave through August 2026", new: "Returned June 2026", effective_from: "2026-06", source: "round2/finance-directory-update.md",
+     match: {kind: change, subject: 'sofia', topic: 'sofia', old: '\bleave\b|maternity', new: 'return|\bback\b|available'}}
+  - {id: c12, subject: "Finance Operations team", old: "Ravi Menon, Sofia Alvarez, Kenji Mori", new: "Adds Mateo Ruiz (joined April 2026)", effective_from: "2026-04", source: "round2/finance-directory-update.md",
+     match: {kind: addition, subject: 'finance (operations|team)|mateo', topic: 'mateo|finance team', new: 'mateo'}}
+unchanged:
+  - "Economy under 6 hours, hotel cap EUR 180, meal allowance EUR 60"
+  - "Corporate card after 3 months; personal card before"
+  - "Receipts above EUR 25"
+  - "Nadia Okafor Finance Director; Kenji Mori Accounts Payable"

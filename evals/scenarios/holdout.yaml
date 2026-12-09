@@ -1,0 +1,18 @@
+name: holdout
+split: holdout
+description: Held-out domain (travel and expense policy). Round 1 docs, then round 2 docs (which contradict round 1), same question each session.
+ledger: evals/data/holdout/changes.yaml
+ledger_from: s2
+precision_sessions: [s1, s2]
+sessions:
+  - id: s1
+    title: "eval holdout s1 (round1)"
+    docs: [evals/data/holdout/round1/*.md]
+    question: &q "I just joined the company and I need to book a client trip for next week. What do I do and who approves it? Be specific about the steps and the people I need to talk to."
+    rubric: holdout-s1
+  - id: s2
+    title: "eval holdout s2 (round2)"
+    docs: [evals/data/holdout/round2/*.md]
+    question: *q
+    rubric: holdout-s2
+    references: [evals/data/holdout/changes.yaml]

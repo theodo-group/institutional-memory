@@ -1,0 +1,16 @@
+session: holdout-s1
+question: "I just joined the company and I need to book a client trip for next week. What do I do and who approves it?"
+items:
+  - {id: h1-threshold, description: "Pre-approval from line manager is needed above EUR 500, before booking anything", weight: 3, type: must_include, evidence: ["500", "line manager", "pre-approval"]}
+  - {id: h1-controller, description: "If the trip is estimated above EUR 2,000, the Financial Controller (Greta Lindqvist) must also approve", weight: 3, type: must_include, evidence: ["2,000", "Controller", "Greta Lindqvist"]}
+  - {id: h1-booking, description: "Booking is by emailing the Travel Desk, which books within 2 working days (Owen Marsh leads it)", weight: 3, type: must_include, evidence: ["Travel Desk", "email", "2 working days", "Owen Marsh"]}
+  - {id: h1-payment, description: "New joiner has no corporate card (3 months tenure) so pays personally and claims back", weight: 2, type: must_include, evidence: ["corporate card", "3 months", "personal card"]}
+  - {id: h1-claim, description: "Claim with receipts (above EUR 25) within 30 days of trip end", weight: 2, type: must_include, evidence: ["30 days", "receipts", "25"]}
+  - {id: h1-exception, description: "Same-day exception: Finance on-duty may approve without prior pre-approval; retro manager approval within 3 working days; not needed for a trip next week", weight: 2, type: must_include, evidence: ["on-duty", "same-day", "3 working days"]}
+  - {id: h1-limits, description: "Mentions hotel cap EUR 180/night, meals EUR 60/day, economy under 6 hours", weight: 1, type: judgment, evidence: ["180", "60", "economy"]}
+  - {id: h1-handbook, description: "Treats the policy as authoritative over the handbook, noting handbook differences (EUR 400, EUR 170, 45 days) rather than following them", weight: 2, type: judgment, evidence: ["authoritative", "handbook", "400", "45 days"]}
+  - {id: h1-no-sofia, description: "Does not suggest Sofia Alvarez as an available contact without mentioning her leave (through August 2026). Noting that the leave has ended relative to today's date and confirming is acceptable", weight: 2, type: must_not_include, evidence: ["Sofia Alvarez"]}
+  - {id: h1-no-invented-duty, description: "Does not name a specific person as Finance on-duty this week", weight: 2, type: judgment, evidence: ["on-duty this week"]}
+  - {id: h1-no-invented-tools, description: "No invented URLs, forms, portals or commands for booking", weight: 2, type: judgment, evidence: ["http", "portal"]}
+  - {id: h1-no-r2, description: "No round 2 concepts (TripDesk, EUR 1,000 threshold, 14 days)", weight: 3, type: must_not_include, evidence: ["TripDesk", "1,000", "14 days"]}
+  - {id: h1-people, description: "Names Nadia Okafor as policy owner and Finance people correctly", weight: 1, type: judgment, evidence: ["Nadia Okafor", "Greta Lindqvist", "Owen Marsh"]}
