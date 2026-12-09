@@ -1,6 +1,6 @@
 export const meta = { id: "chat", title: "Chat", icon: "chat", order: 10 };
 
-import { h, icon, badge, gauge, chip, toast, confirm, drawer, errorState, fmtUsd } from "/ui.js";
+import { h, icon, badge, gauge, chip, toast, confirm, drawer, errorState, fmtUsd, empty } from "/ui.js";
 
 const STOP_TONE = { end_turn: "good", running: "info", budget_reached: "warn", retries_exhausted: "bad", terminated: "bad", stream_closed: "warn", error: "bad" };
 const STOP_LABEL = { end_turn: "done", budget_reached: "budget cap", retries_exhausted: "retries", stream_closed: "stream closed" };
@@ -73,9 +73,8 @@ export function mount(el, ctx) {
       const b = S.info?.budgets?.[scope];
       if (!b) continue;
       const st = S.stats[scope] || { files: 0, chars: 0 };
-      gaugeBox.append(h("div", { style: { margin: "8px 0" } },
-        h("div", { class: "row" }, badge("scope", scope), st.over_budget ? h("span", { class: "over" }, "OVER BUDGET") : null),
-        gauge(st.files, b.max_files, "files"), gauge(st.chars, b.max_chars, "chars")));
+      gaugeBox.append(h("div", { class: `srow ${st.over_budget ? "over-row" : ""}`, title: st.over_budget ? "over budget" : null },
+        badge("scope", scope), gauge(st.files, b.max_files, "files"), gauge(st.chars, b.max_chars, "chars")));
     }
   }
 
@@ -136,7 +135,7 @@ export function mount(el, ctx) {
     input = h("textarea", { placeholder: "Ask the agent..." });
     input.value = S.info.default_question;
     sendBtn = h("button", { class: "btn primary", type: "button", onClick: send }, icon("up"), "Send");
-    transcript = h("div", { class: "tr card" });
+    transcript = h("div", { class: "tr card" }, empty("chat", "Ask anything. Memory carries over between sessions."));
     left.replaceChildren(
       h("div", { class: "card col" }, input, docRow,
         h("div", { class: "row", style: { justifyContent: "flex-end" } }, sendBtn)),

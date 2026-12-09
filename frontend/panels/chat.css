@@ -31,3 +31,8 @@
 .memdrawer .tool{display:flex;gap:6px;align-items:center;font:12px var(--mono);padding:2px 8px;border-left:3px solid var(--good);background:var(--good-soft);border-radius:6px}
 .memdrawer .tool .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .memdrawer .msg{white-space:pre-wrap;padding:8px 10px;border-radius:8px;background:var(--bg)}
+.chat .srow{display:grid;grid-template-columns:58px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin-top:8px}
+.chat .srow .gauge{min-width:0}
+.chat .srow.over-row .badge{box-shadow:0 0 0 1.5px var(--bad)}
+.chat .tr > .state{margin:auto}
+@container (max-width:720px){.chat{grid-template-columns:1fr;height:auto;min-height:100%}}

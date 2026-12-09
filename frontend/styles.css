@@ -219,3 +219,4 @@ svg.spark circle { fill: var(--accent); }
 @media (max-width: 900px) {
   .rail-btn.side { box-shadow: none; color: var(--muted); }
 }
+.view > .panel-root { container-type: inline-size; overflow-y: auto; }
