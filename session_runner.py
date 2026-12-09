@@ -284,6 +284,34 @@ def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = Tru
     return mounted
 
 
+MEMORY_MODES = ("inline", "deferred")
+DEFERRED_MARKER = "MEMORY MODE: deferred"
+DEFERRED_TURN_NOTE = (
+    f"{DEFERRED_MARKER}. This turn is ANSWER-ONLY: do not create, edit, rename or delete anything under "
+    "/mnt/memory/ now (reading is fine). Answer as soon as you have what you need; you will be asked to "
+    "record memory in the next turn."
+)
+
+
+def memory_phase_message(writable: list[str], tools: list[dict[str, str]], today: date) -> str:
+    lines = [
+        "MEMORY PHASE: the user already has your answer; do not answer again.",
+        "Now record what is worth remembering from this session, following the memory protocol in the system prompt:",
+        "1. Compare what you read (documents and memory) subject by subject and apply the supersession rules: "
+        "update existing fact blocks in place, never append duplicates, never delete.",
+        f"2. Write each fact to the store of its scope (writable now: {', '.join(writable) or 'none'}); "
+        "never put tenant or user details in the org store.",
+        "3. Keep each touched store's INDEX.md current and stay inside every store's budget (check sizes with `wc -c`).",
+        "4. Append the session-log line to the most specific writable store.",
+    ]
+    if tools:
+        lines.append(f"5. Validate with `python3 {tools[0]['mount_path']} --check --as-of {today.isoformat()}` "
+                     "and fix what it reports.")
+    lines.append("Reply with one short line saying what changed (or `no changes`); if a store is over budget, "
+                 "add `MEMORY BUDGET EXCEEDED: <scope>`.")
+    return "\n".join(lines)
+
+
 @dataclass
 class SessionResult:
     session_id: str
@@ -296,6 +324,25 @@ class SessionResult:
     store_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
+    memory_mode: str = "inline"
+    memory_status: str = "inline"
+    memory_summary: str = ""
+    memory_stop_reason: str | None = None
+    memory_error: str | None = None
+    answer_phase_writes: int = 0
+    answer_usage: dict[str, Any] | None = None
+
+    @property
+    def answer_elapsed(self) -> float | None:
+        return self.timings.get("answer")
+
+    @property
+    def memory_elapsed(self) -> float | None:
+        return self.timings.get("memory")
+
+    @property
+    def memory_phase_writes(self) -> list[dict[str, Any]]:
+        return [w for w in self.memory_writes if w.get("phase") == "memory"]
 
 
 _WRITE_TOOLS = {"write", "edit", "str_replace", "create", "insert", "delete", "rename"}
@@ -382,7 +429,11 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 report_stores: bool = True, mount_memq: bool = True,
                 usage_log: str | bool | None = None,
                 on_event: Callable[[dict[str, Any]], None] | None = None,
-                stream_deltas: bool = False, prefetch_memory: bool = False) -> SessionResult:
+                stream_deltas: bool = False, prefetch_memory: bool = False,
+                memory_mode: str = "inline",
+                on_answer: Callable[[SessionResult], None] | None = None) -> SessionResult:
+    if memory_mode not in MEMORY_MODES:
+        raise ValueError(f"memory_mode must be one of {MEMORY_MODES}, got {memory_mode!r}")
     if isinstance(today, str):
         today = date.fromisoformat(today)
     today = today or date.today()
@@ -487,25 +538,37 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
         finally:
             prefetch_pool.shutdown(wait=False)
         mark("prefetch")
+    writable = [scope for scope, r in scoped if r["access"] == "read_write"]
+    needs_memory = bool(org_access == "read_write" or tenant_id or user_id)
+    deferred = memory_mode == "deferred"
     steps = (["1. Use the preloaded memory facts below; open memory files only for detail you need or before writing "
               "(then read the target file and INDEX.md first)."] if prefetch_text
              else ["1. Read INDEX.md in each memory mount, then only the memory files relevant to the question."])
-    if docs:
+    if docs and deferred:
+        steps.append("2. Read the documents relevant to the question. Where they contradict memory, apply the "
+                     "supersession rules from the system prompt to decide what is true now (memory itself is "
+                     "updated in the next turn).")
+    elif docs:
         steps.append("2. Read the documents relevant to the question. Where they contradict memory, "
                      "apply the supersession rules from the system prompt and UPDATE memory "
                      "(don't append duplicates).")
     steps.append(f"{len(steps) + 1}. Answer the question.")
-    if org_access == "read_write" or tenant_id or user_id:
+    if needs_memory and not deferred:
         steps.append(f"{len(steps) + 1}. Before finishing, save what is worth remembering to the right "
                      "scope, keep INDEX.md current, and stay within each store's budget.")
     sections = ["Please:\n" + "\n".join(steps)]
+    if deferred:
+        sections.append(DEFERRED_TURN_NOTE)
     if prefetch_text:
         sections.append(prefetch_text)
     sections.append("Org memory mount:\n" + "\n".join(org_lines))
     if doc_lines:
         sections.append("Documents for this session (read-only files; open only what you need):\n"
                         + "\n".join(doc_lines))
-    if tools:
+    if tools and deferred:
+        sections.append("Optional helper (read-only SQL over the im-facts memory files; stdlib only): "
+                        f"`python3 {tools[0]['mount_path']} --help` (always pass today's date with --as-of).")
+    elif tools:
         sections.append("Optional helper (read-only SQL over the im-facts memory files; stdlib only): "
                         f"`python3 {tools[0]['mount_path']} --help`, e.g. "
                         f"`python3 {tools[0]['mount_path']} --check --as-of {today.isoformat()}` to validate memory "
@@ -519,97 +582,162 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     sections.append("=" * 50 + f"\nQUESTION: {question}")
     user_message = "\n\n".join(sections)
 
-    answer_parts: list[str] = []
     tool_events: list[dict[str, Any]] = []
     memory_writes: list[dict[str, Any]] = []
-    stop_reason = None
     session_errors: list[str] = []
     tool_by_id: dict[Any, dict[str, Any]] = {}
     stats_threads: list[threading.Thread] = []
-    log("\nAgent working...\n")
     stream_kwargs: dict[str, Any] = {"event_deltas": ["agent.message", "agent.thinking"]} if stream_deltas else {}
-    with client.beta.sessions.events.stream(session.id, **stream_kwargs) as stream:
-        client.beta.sessions.events.send(
-            session.id,
-            events=[{"type": "user.message", "content": [{"type": "text", "text": user_message}]}],
-        )
-        for event in stream:
-            if event.type == "event_start":
-                if getattr(event.event, "type", None) == "agent.thinking":
-                    emit(type="thinking", state="start", event_id=getattr(event.event, "id", None))
-            elif event.type == "event_delta":
-                content = getattr(event.delta, "content", None)
-                text = getattr(content, "text", None)
-                if text:
-                    mark("first_token")
-                    emit(type="text_delta", event_id=event.event_id, index=getattr(event.delta, "index", 0) or 0, text=text)
-            elif event.type == "agent.thinking":
-                emit(type="thinking", state="end", event_id=getattr(event, "id", None))
-            elif event.type == "agent.message":
-                mark("first_message")
-                for block in event.content:
-                    if getattr(block, "type", None) == "text":
-                        answer_parts.append(block.text)
-                        emit(type="text", text=block.text, event_id=getattr(event, "id", None))
-                        log(block.text, end="")
-            elif event.type == "agent.tool_use":
-                name = getattr(event, "name", "?")
-                inp = dict(getattr(event, "input", {}) or {})
-                tool_events.append({"id": getattr(event, "id", None), "name": name, "input": inp})
-                tool_by_id[getattr(event, "id", None)] = tool_events[-1]
-                target = inp.get("path") or inp.get("file_path") or inp.get("command") or ""
-                written = _is_memory_write(name, inp)
-                if written:
-                    memory_writes.append({"name": name, "path": written})
-                emit(type="tool_use", id=getattr(event, "id", None), name=name, input=inp,
-                     memory_write=written, memory_read="/mnt/memory" in str(target) and not written,
-                     memq="memq" in json.dumps(inp, default=str))
-                if "/mnt/memory" in str(target) or "/mnt/session" in str(target):
-                    log(f"\n  [{name}  {str(target)[:160]}]")
-                else:
-                    log(f"\n  [{name}]")
-            elif event.type == "agent.tool_result":
-                entry = tool_by_id.get(getattr(event, "tool_use_id", None))
-                if entry is not None:
-                    entry["output"] = _tool_result_text(getattr(event, "content", None))
-                    entry["is_error"] = bool(getattr(event, "is_error", False))
-                    emit(type="tool_result", id=entry["id"], output=entry["output"], is_error=entry["is_error"])
-                    if on_event is not None and entry["name"] != "?" and _is_memory_write(entry["name"], entry["input"]):
-                        bg = threading.Thread(target=_emit_live_stats, daemon=True,
-                                              args=(client, scoped, mounts, entry["input"], emit))
-                        bg.start()
-                        stats_threads.append(bg)
-            elif event.type == "session.error":
-                session_errors.append(str(getattr(event, "error", event)))
-                emit(type="error", message=session_errors[-1])
-                log(f"\n  [session.error {session_errors[-1]}]")
-            elif event.type == "session.status_idle":
-                stop_reason = getattr(getattr(event, "stop_reason", None), "type", None)
-                emit(type="status", status="idle", stop_reason=stop_reason)
-                log(f"\n\n[agent finished: {stop_reason}]")
-                break
-            elif event.type == "session.status_terminated":
-                stop_reason = "terminated"
-                emit(type="status", status="terminated", stop_reason=stop_reason)
-                log("\n\n[session terminated]")
-                break
-        else:
-            # WARNING: the stream closed before the session went idle; the answer may be truncated.
-            stop_reason = "stream_closed"
-            emit(type="status", status="closed", stop_reason=stop_reason)
-            log("\n\n[event stream closed before the session went idle]")
 
-    usage = None
-    try:
-        usage = _usage_dict(client.beta.sessions.retrieve(session.id).usage)
-    except Exception as exc:
-        log(f"  (usage unavailable: {exc})")
+    def drive_turn(text: str, phase: str) -> tuple[str, str | None]:
+        """Send one user turn and consume the stream until the session idles. Returns (agent text, stop_reason)."""
+        answer = phase == "answer"
 
+        def out(**event: Any) -> None:
+            if not answer:
+                event["phase"] = phase
+            emit(**event)
+
+        parts: list[str] = []
+        stop_reason = None
+        armed = answer
+        with client.beta.sessions.events.stream(session.id, **stream_kwargs) as stream:
+            client.beta.sessions.events.send(
+                session.id, events=[{"type": "user.message", "content": [{"type": "text", "text": text}]}],
+            )
+            for event in stream:
+                if event.type == "user.message" or event.type.startswith("agent.") or event.type == "session.status_running":
+                    armed = True
+                if event.type == "event_start":
+                    if getattr(event.event, "type", None) == "agent.thinking":
+                        out(type="thinking", state="start", event_id=getattr(event.event, "id", None))
+                elif event.type == "event_delta":
+                    content = getattr(event.delta, "content", None)
+                    delta = getattr(content, "text", None)
+                    if delta:
+                        if answer:
+                            mark("first_token")
+                        out(type="text_delta", event_id=event.event_id, index=getattr(event.delta, "index", 0) or 0, text=delta)
+                elif event.type == "agent.thinking":
+                    out(type="thinking", state="end", event_id=getattr(event, "id", None))
+                elif event.type == "agent.message":
+                    if answer:
+                        mark("first_message")
+                    for block in event.content:
+                        if getattr(block, "type", None) == "text":
+                            parts.append(block.text)
+                            out(type="text", text=block.text, event_id=getattr(event, "id", None))
+                            log(block.text, end="")
+                elif event.type == "agent.tool_use":
+                    name = getattr(event, "name", "?")
+                    inp = dict(getattr(event, "input", {}) or {})
+                    tool_events.append({"id": getattr(event, "id", None), "name": name, "input": inp, "phase": phase})
+                    tool_by_id[getattr(event, "id", None)] = tool_events[-1]
+                    target = inp.get("path") or inp.get("file_path") or inp.get("command") or ""
+                    written = _is_memory_write(name, inp)
+                    if written:
+                        memory_writes.append({"name": name, "path": written, "phase": phase})
+                    out(type="tool_use", id=getattr(event, "id", None), name=name, input=inp,
+                        memory_write=written, memory_read="/mnt/memory" in str(target) and not written,
+                        memq="memq" in json.dumps(inp, default=str))
+                    if written and not answer:
+                        emit(type="memory_phase", status="progress", session_id=session.id,
+                             writes=sum(1 for w in memory_writes if w["phase"] == phase), path=str(written)[:200])
+                    if "/mnt/memory" in str(target) or "/mnt/session" in str(target):
+                        log(f"\n  [{name}  {str(target)[:160]}]")
+                    else:
+                        log(f"\n  [{name}]")
+                elif event.type == "agent.tool_result":
+                    entry = tool_by_id.get(getattr(event, "tool_use_id", None))
+                    if entry is not None:
+                        entry["output"] = _tool_result_text(getattr(event, "content", None))
+                        entry["is_error"] = bool(getattr(event, "is_error", False))
+                        out(type="tool_result", id=entry["id"], output=entry["output"], is_error=entry["is_error"])
+                        if on_event is not None and entry["name"] != "?" and _is_memory_write(entry["name"], entry["input"]):
+                            bg = threading.Thread(target=_emit_live_stats, daemon=True,
+                                                  args=(client, scoped, mounts, entry["input"], out))
+                            bg.start()
+                            stats_threads.append(bg)
+                elif event.type == "session.error":
+                    session_errors.append(str(getattr(event, "error", event)))
+                    out(type="error", message=session_errors[-1])
+                    log(f"\n  [session.error {session_errors[-1]}]")
+                elif event.type == "session.status_idle":
+                    if not armed:
+                        continue
+                    stop_reason = getattr(getattr(event, "stop_reason", None), "type", None)
+                    out(type="status", status="idle", stop_reason=stop_reason)
+                    log(f"\n\n[{'agent finished' if answer else 'memory phase finished'}: {stop_reason}]")
+                    break
+                elif event.type == "session.status_terminated":
+                    stop_reason = "terminated"
+                    out(type="status", status="terminated", stop_reason=stop_reason)
+                    log("\n\n[session terminated]")
+                    break
+            else:
+                # WARNING: the stream closed before the session went idle; the answer may be truncated.
+                stop_reason = "stream_closed"
+                out(type="status", status="closed", stop_reason=stop_reason)
+                log("\n\n[event stream closed before the session went idle]")
+        return "".join(parts), stop_reason
+
+    def fetch_usage() -> dict[str, Any] | None:
+        try:
+            return _usage_dict(client.beta.sessions.retrieve(session.id).usage)
+        except Exception as exc:
+            log(f"  (usage unavailable: {exc})")
+            return None
+
+    log("\nAgent working...\n")
+    answer_text, stop_reason = drive_turn(user_message, "answer")
+    mark("answer")
     result = SessionResult(
-        session_id=session.id, answer="".join(answer_parts), tool_events=tool_events,
-        memory_writes=memory_writes, usage=usage, mounts=mounts, stop_reason=stop_reason,
-        errors=session_errors,
+        session_id=session.id, answer=answer_text, tool_events=tool_events,
+        memory_writes=memory_writes, mounts=mounts, stop_reason=stop_reason,
+        errors=session_errors, memory_mode=memory_mode,
     )
+
+    if deferred:
+        result.answer_phase_writes = len(memory_writes)
+        result.answer_usage = fetch_usage()
+        result.usage = result.answer_usage
+        result.timings = dict(marks)
+        if result.answer_phase_writes:
+            log(f"\n  [WARNING: {result.answer_phase_writes} memory write(s) during the answer-only turn]")
+        skip = None
+        if not needs_memory:
+            skip = "nothing writable"
+        elif stop_reason != "end_turn":
+            skip = f"answer turn ended with {stop_reason}"
+        result.memory_status = "skipped" if skip else "pending"
+        emit(type="answer_done", session_id=session.id, stop_reason=stop_reason, usage=result.answer_usage,
+             errors=list(session_errors), timings=dict(marks), answer_elapsed=marks["answer"],
+             memory_writes=result.answer_phase_writes, memory_pending=not skip)
+        if on_answer is not None:
+            try:
+                on_answer(result)
+            except Exception as exc:
+                log(f"  (on_answer failed: {exc})")
+        if skip:
+            emit(type="memory_phase", status="skipped", session_id=session.id, reason=skip)
+        else:
+            phase_start = time.perf_counter()
+            emit(type="memory_phase", status="start", session_id=session.id, writable=writable)
+            log("\n\nRecording memory (deferred)...\n")
+            try:
+                summary, memory_stop = drive_turn(memory_phase_message(writable, tools, today), "memory")
+                result.memory_summary = summary
+                result.memory_stop_reason = memory_stop
+                result.memory_status = "done" if memory_stop == "end_turn" else "error"
+            except Exception as exc:
+                result.memory_status = "error"
+                result.memory_error = f"{type(exc).__name__}: {exc}"
+                log(f"\n  [memory phase failed: {result.memory_error}]")
+            result.timings["memory"] = round(time.perf_counter() - phase_start, 3)
+    else:
+        result.answer_phase_writes = len(memory_writes)
+
+    result.usage = fetch_usage()
     if usage_log is None:
         usage_log = bool(os.environ.get("MEMORY_USAGE_LOG"))
     if usage_log:
@@ -626,19 +754,80 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
             scope, res = item
             return scope, store_stats(fetch_store(client, res["memory_store_id"]), scope)
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            for scope, stats in pool.map(final_stats, scoped):
-                result.store_stats[scope] = stats
-                emit(type="store_stats", scope=scope, stats=stats)
+        try:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                for scope, stats in pool.map(final_stats, scoped):
+                    result.store_stats[scope] = stats
+                    emit(type="store_stats", scope=scope, stats=stats)
+        except Exception as exc:
+            if not deferred:
+                raise
+            log(f"  (store stats unavailable: {exc})")
         if verbose:
             print_store_report(result.store_stats)
-            if usage:
-                print(f"Usage: {format_usage(usage)}")
+            if result.usage:
+                print(f"Usage: {format_usage(result.usage)}")
     mark("total")
-    result.timings = dict(marks)
-    emit(type="final", timings=result.timings, session_id=session.id, stop_reason=stop_reason, usage=usage, errors=session_errors,
-         memory_writes=len(memory_writes))
+    result.timings.update(marks)
+    phase_writes = len(memory_writes) - result.answer_phase_writes
+    if deferred and result.memory_status != "skipped":
+        emit(type="memory_phase", status="error" if result.memory_status == "error" else "done",
+             session_id=session.id, writes=phase_writes, elapsed=result.timings.get("memory"),
+             summary=result.memory_summary, error=result.memory_error or result.memory_stop_reason
+             if result.memory_status == "error" else None,
+             store_stats=result.store_stats, usage=result.usage)
+    emit(type="final", timings=result.timings, session_id=session.id, stop_reason=stop_reason, usage=result.usage,
+         errors=session_errors, memory_writes=len(memory_writes), memory_mode=memory_mode,
+         memory_status=result.memory_status)
     return result
+
+
+class SessionRun:
+    """Non-blocking run_session: `answer_ready` is set once turn 1 idles (deferred) or the run ends (inline)."""
+
+    def __init__(self, client: Anthropic, **kwargs: Any):
+        self.answer_ready = threading.Event()
+        self.done = threading.Event()
+        self.answer: SessionResult | None = None
+        self.result: SessionResult | None = None
+        self.error: BaseException | None = None
+        user_on_answer = kwargs.pop("on_answer", None)
+
+        def on_answer(res: SessionResult) -> None:
+            self.answer = res
+            self.answer_ready.set()
+            if user_on_answer is not None:
+                user_on_answer(res)
+
+        def work() -> None:
+            try:
+                self.result = run_session(client, on_answer=on_answer, **kwargs)
+                if self.answer is None:
+                    self.answer = self.result
+            except BaseException as exc:
+                self.error = exc
+            finally:
+                self.answer_ready.set()
+                self.done.set()
+
+        self.thread = threading.Thread(target=work, daemon=True, name="session-run")
+        self.thread.start()
+
+    def wait_answer(self, timeout: float | None = None) -> SessionResult | None:
+        self.answer_ready.wait(timeout)
+        if self.error is not None and self.answer is None:
+            raise self.error
+        return self.answer
+
+    def wait(self, timeout: float | None = None) -> SessionResult | None:
+        self.done.wait(timeout)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def start_session(client: Anthropic, **kwargs: Any) -> SessionRun:
+    return SessionRun(client, **kwargs)
 
 
 def _emit_live_stats(client: Anthropic, scoped: list[tuple[str, dict[str, Any]]], mounts: dict[str, str],
