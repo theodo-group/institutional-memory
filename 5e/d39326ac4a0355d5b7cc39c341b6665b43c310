@@ -1,0 +1,20 @@
+frontend/panels/memory.js
+  s_2a913f5c2b0305::t_a09c5a0de63e7d 184
+  s_2a913f5c2b0305::t_99fb367f0a74eb 3,194,235-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5ed39326ac4a0355d5b7cc39c341b6665b43c310",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
