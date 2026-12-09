@@ -1,6 +1,6 @@
 export const meta = { id: "memory", title: "Memory", icon: "brain", order: 20 };
 
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DAY = 86400000;
 const t = (d) => Date.parse(d + "T00:00:00Z");
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -181,7 +181,7 @@ export function mount(el, ctx) {
       <div style="min-width:0"><div class="claim" title="${esc(f.claim)}">${conflict} ${esc(f.claim)}</div>
         <div class="sub">${B("tone:" + (f.state === "live" ? "good" : f.state === "future" ? "info" : f.state === "expired" ? "bad" : "warn"), f.state, { title: "state at as-of" })}
         ${f.authority ? B("authority", f.authority) : ""}${f.origin ? B("origin", f.origin) : ""}${f.trust ? B("trust", f.trust) : ""}
-        ${f.confidence ? `<span title="confidence: ${f.confidence}" style="color:var(${CONF_VAR[f.confidence]})">●</span>` : ""}
+        ${f.confidence ? `<span title="confidence: ${esc(f.confidence)}" style="color:var(${CONF_VAR[f.confidence]})">●</span>` : ""}
         ${chainChip(f)}${tag}${u?.hits ? `<span class="dim" title="hits">${u.hits}×</span>` : ""}</div></div>
       ${validityBar(f, range, asOfMs)}</button>`;
   }
@@ -191,7 +191,7 @@ export function mount(el, ctx) {
       const sel = st.focus === s.scope;
       return `<button class="store ${sel ? "sel" : ""}" data-scope="${s.scope}" type="button" title="${esc(s.id)}">
         <div class="row">${B("scope", s.scope)}<span class="dim">${esc(s.name)}</span>${s.over_budget ? B("tone:bad", "over budget") : ""}</div>
-        ${ctx.ui.gauge(s.files, s.max_files || s.files, "files").outerHTML}${ctx.ui.gauge(s.chars, s.max_chars || s.chars, "chars").outerHTML}${s.largest ? ctx.ui.gauge(s.largest[1], s.max_file_chars || s.largest[1], "largest", { unit: "" }).outerHTML.replace("<div class=\"gauge", `<div title="${esc(s.largest[0])}: ${s.largest[1]} / ${s.max_file_chars} chars per file" class="gauge`) : ""}</button>`;
+        ${ctx.ui.gauge(s.files, s.max_files || s.files, "files").outerHTML}${ctx.ui.gauge(s.chars, s.max_chars || s.chars, "chars").outerHTML}${s.largest ? `<div data-largest="${esc(s.scope)}"></div>` : ""}</button>`;
     }).join("")}</div>`;
   }
 
@@ -232,6 +232,12 @@ export function mount(el, ctx) {
           <div><h3>Supersessions</h3><div class="card">${timelineSvg(s, byId(), t(asOf()))}</div></div>
         </div>
       </div>`;
+    root.querySelectorAll("[data-largest]").forEach((slot) => {
+      const store = s.stores.find((x) => x.scope === slot.dataset.largest);
+      const g = ctx.ui.gauge(store.largest[1], store.max_file_chars || store.largest[1], "largest");
+      g.title = `${store.largest[0]}: ${store.largest[1]} / ${store.max_file_chars} chars per file`;
+      slot.replaceWith(g);
+    });
     if (keep) root.querySelector(`[data-keep="${keep}"]`)?.focus();
   }
 
