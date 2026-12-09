@@ -343,7 +343,8 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 tenant_id: str | None = None, user_id: str | None = None,
                 extra_instructions: str | None = None, verbose: bool = True,
                 budget: dict[str, Any] | None = None, org_access: str | None = None,
-                report_stores: bool = True, mount_memq: bool = True) -> SessionResult:
+                report_stores: bool = True, mount_memq: bool = True,
+                usage_log: str | bool | None = None) -> SessionResult:
     if isinstance(today, str):
         today = date.fromisoformat(today)
     today = today or date.today()
@@ -483,6 +484,15 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
         session_id=session.id, answer="".join(answer_parts), tool_events=tool_events,
         memory_writes=memory_writes, usage=usage, mounts=mounts, stop_reason=stop_reason,
     )
+    if usage_log is None:
+        usage_log = bool(os.environ.get("MEMORY_USAGE_LOG"))
+    if usage_log:
+        try:
+            from curator.usage import log_hits
+            log_hits(result, question=question, tenant=tenant_id, user=user_id,
+                     db=usage_log if isinstance(usage_log, str) else None)
+        except Exception as exc:
+            log(f"  (usage log failed: {exc})")
     if report_stores:
         for scope, res in scoped:
             stats = store_stats(fetch_store(client, res["memory_store_id"]), scope)

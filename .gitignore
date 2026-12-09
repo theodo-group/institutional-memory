@@ -10,3 +10,4 @@ outputs/
 .curator_agent_id
 __pycache__/
 snapshots/
+.memory_usage.sqlite

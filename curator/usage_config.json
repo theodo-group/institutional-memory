@@ -1,0 +1,14 @@
+{
+  "weights": {"hits": 0.3, "queries": 0.3, "recency": 0.25, "authority": 0.15},
+  "hit_cap": 8,
+  "query_cap": 4,
+  "half_life_days": 30,
+  "min_observation_days": 14,
+  "min_sessions_observed": 5,
+  "promote_score_min": 0.65,
+  "promote_min_hits": 3,
+  "promote_min_queries": 2,
+  "prune_score_max": 0.12,
+  "authority_rank": {"policy": 4, "directory": 3, "handbook": 2, "user": 1, "inferred": 0},
+  "confidence_factor": {"high": 1.0, "medium": 0.85, "low": 0.7}
+}
