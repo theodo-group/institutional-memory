@@ -1,0 +1,43 @@
+evals/report.py
+  s_2a913f5c2b0305::t_6f166b46452f4b 70-89,169-176
+evals/judge.py
+  s_2a913f5c2b0305::t_6f166b46452f4b 32-34,63,148,150-151
+tests/test_evals_harness.py
+  s_2a913f5c2b0305::t_6f166b46452f4b 61,195,200
+  s_2a913f5c2b0305::t_c3229890bb261e 259-288
+  s_2a913f5c2b0305::t_6dddfc80b8c42e 42-43
+evals/memory_metrics.py
+  s_2a913f5c2b0305::t_c3229890bb261e 41,103,372-374
+tests/test_evals_metrics.py
+  s_2a913f5c2b0305::t_c3229890bb261e 274-282
+evals/thresholds.json
+  s_2a913f5c2b0305::t_6f166b46452f4b 13-15,19-20
+evals/run.py
+  s_2a913f5c2b0305::t_6f166b46452f4b 66
+evals/spec.py
+  s_2a913f5c2b0305::t_6f166b46452f4b 53
+tests/test_evals_scenarios.py
+  s_2a913f5c2b0305::t_6f166b46452f4b 64
+evals/scenarios/adversarial.yaml
+  s_2a913f5c2b0305::t_6f166b46452f4b 6-8
+evals/harness.py
+  s_2a913f5c2b0305::t_6f166b46452f4b 28,146,201,217-218,230-236,245-259,261-267,269-294,297-298,301-306,340-341,346
+  s_2a913f5c2b0305::t_c3229890bb261e 307-308
+  s_2a913f5c2b0305::t_ef7fd50e132a49 260,268,295-296,299-300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de8840a04c1edd5d58ed2160010282d080ac5081",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
