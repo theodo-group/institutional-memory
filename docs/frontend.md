@@ -10,7 +10,7 @@ Local test UI: a stdlib HTTP server plus a vanilla-JS shell that loads one ES mo
 
 ## Hot reload
 
-- **Server**: `server.py` runs as a supervisor that starts the real server as a child. The child polls the mtime of every repo `*.py` file (skipping `.venv`, `__pycache__`, dot-dirs, `outputs`, `snapshots`). On a change it exits with code 3 and the supervisor starts it again. The restart **waits until open NDJSON streams finish**, so a running chat or eval stream is not cut. If the child crashes, for example on a syntax error, the supervisor waits for the next `*.py` change and tries again.
+- **Server**: `server.py` runs as a supervisor that starts the real server as a child. The child polls the mtimes of the repo `*.py` modules it has imported, plus `frontend/**/*.py`, so a new API module is picked up. Edits to tests or scripts it never imports do not restart it. On a change, the child exits with code 3 and the supervisor starts it again. The restart **waits until open NDJSON streams finish**, so a running chat or eval stream is not cut. If the child crashes, for example on a syntax error, the supervisor waits for any repo `*.py` change and tries again. Changes to the supervisor code itself, the top of `server.py`, need a manual restart.
 - **Browser**: `/api/dev/events` is an SSE stream. A change to `*.css` swaps the stylesheet in place. A change to `panels/<id>.js` unmounts that panel and mounts it again from the new module. Any other change under `frontend/` reloads the page. After a server restart, the page reconnects, reloads status and the panel list, and emits `server:restarted`.
 
 ## Layout

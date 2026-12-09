@@ -73,6 +73,23 @@ def _walk(root: Path, suffixes: tuple[str, ...] | None) -> dict[str, float]:
     return out
 
 
+def _loaded_py() -> dict[str, float]:
+    """Repo modules this server has imported, plus frontend/**/*.py (new API modules)."""
+    root, venv = str(REPO_ROOT) + os.sep, str(REPO_ROOT / ".venv")
+    files = {str(FRONTEND_DIR / p) for p in _walk(FRONTEND_DIR, (".py",))}
+    for mod in list(sys.modules.values()):
+        f = getattr(mod, "__file__", None)
+        if f and f.startswith(root) and not f.startswith(venv) and f.endswith(".py"):
+            files.add(f)
+    out = {}
+    for f in files:
+        try:
+            out[f] = os.stat(f).st_mtime
+        except OSError:
+            out[f] = -1.0
+    return out
+
+
 def _changed(old: dict[str, float], new: dict[str, float]) -> list[str]:
     return [p for p in new.keys() | old.keys() if old.get(p) != new.get(p)]
 
@@ -134,7 +151,7 @@ class Watcher(threading.Thread):
 
     def run(self) -> None:
         fe = _walk(FRONTEND_DIR, None)
-        py = _walk(REPO_ROOT, (".py",)) if self.reload_py else {}
+        py = _loaded_py() if self.reload_py else {}
         since = float(os.environ.get(CHILD_ENV + "_SINCE") or 0)
         now = time.time()
         if since and any(since < m <= now for m in py.values()):
@@ -149,8 +166,8 @@ class Watcher(threading.Thread):
             fe = new_fe
             if not self.reload_py:
                 continue
-            new_py = _walk(REPO_ROOT, (".py",))
-            changed = _changed(py, new_py)
+            new_py = _loaded_py()
+            changed = [p for p in _changed(py, new_py) if p in py or p.startswith(str(FRONTEND_DIR))]
             py = new_py
             if changed and not self.restart_pending:
                 self.restart_pending = True
