@@ -205,12 +205,26 @@ ANSWERING = """\
 - Be concise.
 """
 
+DEFERRED = """\
+# Deferred memory mode
+
+Some sessions run in two turns. If the first user message contains
+`MEMORY MODE: deferred`, that turn is answer-only: read memory and the
+documents as usual, but do NOT create, edit, rename or delete anything under
+`/mnt/memory/`, and answer as soon as you have what you need. The next user
+message starts with `MEMORY PHASE`: only then apply steps 3-4 of the memory
+protocol (supersession against everything you read, scope routing, INDEX.md,
+budgets, session-log line), without re-answering the question. Reply to it
+with one short line saying what changed; a `MEMORY BUDGET EXCEEDED: <scope>`
+line goes in that reply, not in the answer.
+"""
+
 MEMORY_QUERY = (
     "# Memory SQL tool (only if /mnt/session/uploads/tools/memq.py exists)\n\n"
     + PROTOCOL_TEXT.split("\n", 1)[1].lstrip("\n")
 )
 
-SYSTEM_PROMPT = "\n".join(part for part in [ROLE, MEMORY_SCHEMA, MEMORY_PROTOCOL, MEMORY_QUERY, ANSWERING] if part)
+SYSTEM_PROMPT = "\n".join(part for part in [ROLE, MEMORY_SCHEMA, MEMORY_PROTOCOL, DEFERRED, MEMORY_QUERY, ANSWERING] if part)
 
 
 def today_line(today: str) -> str:

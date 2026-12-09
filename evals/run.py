@@ -33,7 +33,7 @@ RESULTS_DIR = sp.EVALS_DIR / "results"
 
 class LiveBackend:
     def __init__(self, client: Any, *, budget_cents: int | None, verbose: bool, system_prompt: str | None,
-                 model: str | None, memory_mode: str = "inline"):
+                 model: str | None, memory_mode: str = "inline", prefetch: bool = False):
         import session_runner as sr
 
         self.sr = sr
@@ -43,6 +43,7 @@ class LiveBackend:
         self.system_prompt = system_prompt
         self.model = model
         self.memory_mode = memory_mode
+        self.prefetch = prefetch
         self.provisioned: list[dict[str, Any]] = []
 
     def provision(self, scenario: sp.Scenario, prefix: str) -> dict[str, Any]:
@@ -60,7 +61,7 @@ class LiveBackend:
             question=session.question, title=session.title or session.id, doc_paths=session.doc_paths(),
             today=today, tenant_id=session.tenant, user_id=session.user,
             extra_instructions=session.extra_instructions, verbose=self.verbose, budget=self.budget,
-            report_stores=False, memory_mode=self.memory_mode,
+            report_stores=False, memory_mode=self.memory_mode, prefetch_memory=self.prefetch,
         )
         return RunOutcome(
             session_id=res.session_id, answer=res.answer, usage=res.usage, memory_writes=res.memory_writes,
@@ -110,6 +111,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--agent-model", default=None, help="override the agent model passed to provision()")
     p.add_argument("--prompt", default=None, help="python path MODULE:ATTR of an alternative system prompt")
     p.add_argument("--prefix", default="eval", help="name prefix of the throwaway resources provisioned per scenario")
+    p.add_argument("--prefetch", action="store_true",
+                   help="inject the server-side relevant-fact table into turn 1 (run_session prefetch_memory)")
     p.add_argument("--memory-mode", choices=["inline", "deferred"], default="inline",
                    help="inline: memory written before the answer; deferred: answer turn, then a memory turn")
     p.add_argument("--keep-resources", action="store_true", help="do not tear down provisioned resources")
@@ -174,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.rescore:
         live = LiveBackend(client, budget_cents=args.budget_cents or None, verbose=not args.quiet,
                            system_prompt=load_prompt(args.prompt), model=args.agent_model,
-                           memory_mode=args.memory_mode)
+                           memory_mode=args.memory_mode, prefetch=args.prefetch)
 
     results = []
     try:
@@ -213,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         "judge_model": None if args.no_judge else args.judge_model,
         "prompt": args.prompt or "prompts.SYSTEM_PROMPT",
         "memory_mode": args.memory_mode,
+        "prefetch": args.prefetch,
         "rescored_from": str(args.rescore) if args.rescore else None,
         "thresholds": thresholds,
         "passed": bool(results) and all(r["passed"] for r in results),
