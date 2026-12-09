@@ -1,4 +1,4 @@
-import { badge, sparkline, drawer, confirm, gauge, loading, empty, errorState, toast, icon, h } from "/ui.js";
+import { badge, sparkline, drawer, confirm, gauge, loading, empty, errorState, toast, icon, h, ringHtml } from "/ui.js";
 
 export const meta = { id: "evals", title: "Evals", icon: "flask", order: 50 };
 
@@ -17,8 +17,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 
 function ring(v, color, size = 52) {
-  const r = size / 2 - 5, c = 2 * Math.PI * r, f = v == null ? 0 : Math.max(0, Math.min(1, v));
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#8a8f9840" stroke-width="5"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/><text x="50%" y="52%" text-anchor="middle" dominant-baseline="middle" font-size="${size / 4}" font-weight="700" fill="currentColor">${v == null ? "–" : Math.round(v * 100)}</text></svg>`;
+  return ringHtml(v, { color, size });
 }
 
 function fmt(kind, v) {

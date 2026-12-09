@@ -1,3 +1,4 @@
+import { ringHtml } from "/ui.js";
 export const meta = { id: "curator", title: "Curator", icon: "shield", order: 40 };
 
 const OPS = {
@@ -82,11 +83,7 @@ const ICON = {
 };
 
 export function ring(value, max, label, color = "var(--info)", size = 84) {
-  const r = size / 2 - 7, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, max ? value / max : 0));
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}">
-<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".15" stroke-width="7"/>
-<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
-<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${size / 5}" fill="currentColor">${esc(label)}</text></svg>`;
+  return ringHtml(max ? value / max : 0, { color, size, label, stroke: 7 });
 }
 
 export function hbars(rows, color) {

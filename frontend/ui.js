@@ -8,6 +8,7 @@
  *   badge("status", "superseded")                           // fixed colour per kind/value; badge("tone:bad", "3 leaks") for a raw tone
  *   gauge(31200, 40000, "org chars")                        // bar that turns amber >70%, red >90%; el.update(v, max)
  *   sparkline([0.6, 0.7, 0.72, 0.9], { w: 80, h: 20 })      // inline SVG trend line, last point dotted
+ *   ring(0.88, { color: "var(--good)", size: 52, label: "88" }) // donut for a 0..1 score; ringHtml(...) returns the SVG string
  *   timeline([{ title: "v1", date: "2026-01-10", status: "superseded" }, { title: "v2", date: "2026-05-01", status: "active" }])
  *   chip("acme", { active: true, icon: "building", onClick })
  *   toast("Snapshot saved", "good")                         // tones: good | warn | bad | info
@@ -123,6 +124,21 @@ export function sparkline(values, { w = 80, h: ht = 20, title } = {}) {
   const [lx, ly] = pts[pts.length - 1];
   const t = document.createElement("template");
   t.innerHTML = `<svg class="spark" width="${w}" height="${ht}" viewBox="0 0 ${w} ${ht}"><title>${esc(title || vals.map((v) => +v.toFixed(3)).join(" → "))}</title><polyline points="${pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ")}"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.2"/></svg>`;
+  return t.content.firstElementChild;
+}
+
+export function ringHtml(value, { color = "var(--accent)", size = 52, label, stroke } = {}) {
+  const sw = stroke ?? Math.max(4, Math.round(size / 11));
+  const r = size / 2 - sw, c = 2 * Math.PI * r, f = value == null || !isFinite(value) ? 0 : Math.max(0, Math.min(1, value));
+  const text = label ?? (value == null || !isFinite(value) ? "–" : String(Math.round(f * 100)));
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(text)}">`
+    + `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="${sw}"/>`
+    + `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${esc(color)}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>`
+    + `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${Math.round(size / 4.2)}" font-weight="700" fill="currentColor">${esc(text)}</text></svg>`;
+}
+export function ring(value, opts) {
+  const t = document.createElement("template");
+  t.innerHTML = ringHtml(value, opts);
   return t.content.firstElementChild;
 }
 
