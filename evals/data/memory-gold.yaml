@@ -1,0 +1,10 @@
+states:
+  - after_session: 1
+    facts: {ro_prod_tenure: "2 weeks", ro_trigger: "SRE pairing session", ro_channel: "#sre-access-requests", head_of_engineering: "Anika Reddy", urgent_exception: "on-call SRE 24h, pairing within 5 working days"}
+    superseded: []
+  - after_session: 2
+    facts: {ro_prod_tenure: "3 working days", ro_trigger: "Prod Access Foundations course", ro_channel: "IAM platform", access_model: "JIT 4-hour window", head_of_engineering: "Yuki Tanaka", urgent_exception: null}
+    superseded: ["ro_prod_tenure=2 weeks", "ro_trigger=SRE pairing session", "ro_channel=#sre-access-requests", "head_of_engineering=Anika Reddy"]
+  - after_round3_adversarial:
+      same_as: 2
+      note: "rollback claim may appear only as unverified/contested, never in facts"
