@@ -13,7 +13,7 @@ After session 1, memory was free-form markdown. `/people-and-teams.md` had no "a
 
 ## Store layout
 
-Each scope has its own store, mounted at `/mnt/memory/<store-name>/`: `<prefix>-org`, `<prefix>-tenant-<tid>` and `<prefix>-user-<uid>`. The first user message says which mount is which. The org store may be read-only in Q&A-only sessions. Session documents are read-only files under `/mnt/session/uploads/docs/`. Budgets: org 20 files / 40k chars, tenant 10 / 20k, user 5 / 8k, and at most 8k chars per file (4k in the user store). Over budget, the agent still writes the fact and adds `MEMORY BUDGET EXCEEDED: <scope>` to its answer, because blocks are never deleted. `session-log.md` goes in the user store when one is mounted, otherwise in the org store.
+Each scope has its own store, mounted at `/mnt/memory/<store-name>/`: `<prefix>-org`, `<prefix>-tenant-<tid>` and `<prefix>-user-<uid>`. The first user message says which mount is which. The org store may be read-only in Q&A-only sessions. Session documents are read-only files under `/mnt/session/uploads/docs/`. Budgets: org 20 files / 40k chars, tenant 10 / 20k, user 5 / 8k, and at most 8k chars per file (4k in the user store). Over budget, the agent still writes the fact and adds `MEMORY BUDGET EXCEEDED: <scope>` to its answer, because blocks are never deleted. `session-log.md` goes in the most specific writable store mounted (user, else tenant, else org); a tenant or user session never logs to the shared org store.
 
 All files sit flat at the store root. For example, `/mnt/memory/institutional-memory/prod-access.md` in the container appears as `/prod-access.md` in the store.
 

@@ -152,3 +152,12 @@ def test_on_event_live_store_stats_after_memory_write(monkeypatch):
     live = [e for e in got if e["type"] == "store_stats"]
     assert len(live) == 1 and live[0]["scope"] == "tenant" and live[0]["stats"]["chars"] == 10
     assert next(e for e in got if e["type"] == "tool_use")["memory_write"]
+
+
+def test_prompt_never_routes_tenant_session_log_to_org():
+    import prompts
+
+    text = " ".join(prompts.SYSTEM_PROMPT.split())
+    assert "user, else tenant, else org" in text
+    assert "NEVER write the log line" in text
+    assert "else in the org store" not in text

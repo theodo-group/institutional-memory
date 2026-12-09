@@ -50,8 +50,10 @@ Files in a store (flat, at the store root):
 - `<topic>.md` — kebab-case topic files such as `prod-access.md`, `people.md`,
   `services.md`. They contain fact blocks. Headings and one-line notes are fine
   between blocks, but never restate claims in prose (prose goes stale).
-- `session-log.md` — one line appended per session, in the user store if one
-  is mounted, else in the org store:
+- `session-log.md` — one line appended per session, in the most specific
+  writable store mounted: user, else tenant, else org. In a tenant or user
+  session NEVER write the log line (or any customer or user detail) to the org
+  store: the org store is shared with every other customer.
   `- YYYY-MM-DD | Q: <question gist> | A: <answer gist> | changed: <fact ids>`
 
 Budgets (also given per mount): org 20 files / 40k chars, tenant 10 files /
@@ -177,6 +179,8 @@ ANSWERING = """\
 - Give the standard path first; present exceptions only with their conditions
   (e.g. "only for a P1"), and say what the person can do right now.
 - Never invent people, URLs, forms or commands that are not in a source.
+- Do not report memory housekeeping (files written, validator or memq output)
+  in the answer unless the user asks about memory.
 - Be concise.
 """
 
