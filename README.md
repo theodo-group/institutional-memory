@@ -91,3 +91,35 @@ Read both out loud. Let the room see the agent's answer sharpen. Then open the m
     ├── round1/                    (initial context — onboarding handbook, policies, customer cases)
     └── round2/                    (updates and contradictions)
 ```
+
+## Production upgrades
+
+### Scoped memory stores
+
+Memory is split into three stores, created by `create_agent.py` and recorded in `.stores.json` (`{"org": id, "tenants": {tid: id}, "users": {uid: id}}`). `.memory_store_id` still holds the org store.
+
+| Scope | Store name | Mount | Access | What belongs there |
+| --- | --- | --- | --- | --- |
+| org | `<prefix>-org` | `/mnt/memory/<prefix>-org/` | read_write when the session brings docs, else read_only | Company policies, processes, people, services |
+| tenant | `<prefix>-tenant-<tid>` | `/mnt/memory/<prefix>-tenant-<tid>/` | read_write | Facts about that customer only |
+| user | `<prefix>-user-<uid>` | `/mnt/memory/<prefix>-user-<uid>/` | read_write | What the user was told, their preferences, `session-log.md` |
+
+The mount directory is the store name. The API reports it in `session.resources[].mount_path`. Each mount gets its own `instructions` (under 4096 chars) covering its purpose, the INDEX-first retrieval rule and its budget. A session mounts the org store plus the stores for **its** `--tenant` and `--user` only. `session_runner.build_resources` raises an error if the tenant or user has no store, so another tenant's store is never mounted. The tenant and user ids are also stored in the session `metadata`.
+
+```bash
+python create_agent.py --tenant acme --tenant globex --user alice   # fresh agent + env + stores
+python create_agent.py --stores-only --tenant initech               # add stores, keep agent + env
+python run_session_1.py --tenant acme --user alice --today 2026-01-20
+python run_session_2.py --tenant acme --user alice                  # --today defaults to date.today()
+python inspect_memory.py [--full] [--tenant acme] [--user alice]
+```
+
+### Retrieval and context budget
+
+- Docs are no longer pasted into the prompt. They are uploaded with the Files API and mounted as `file` resources at `/mnt/session/uploads/docs/<name>`. The API moves any mount path outside `/mnt/session/uploads/` under it. Uploads are cached by sha256 in `.file_cache.json` (gitignored), so unchanged docs are not uploaded again. A cached id that no longer exists is uploaded again.
+- Each store keeps an `INDEX.md` (format in `prompts.py`). The agent reads the index first, then opens only the relevant files.
+- Memory budget, set in the mount instructions and checked by `store_stats`: org has 20 files and 40k chars, tenant 10 files and 20k chars, user 5 files and 8k chars, with at most 8k chars per file (4k for user). Every session ends with a store size report. `inspect_memory.py` shows the same report for all stores.
+- The first user message starts with `Today's date: YYYY-MM-DD`. The date defaults to `date.today()` and can be overridden with `--today`.
+- Spend cap: every session is created with `budget={"type": "limit", "max_list_cost": {"amount": "200", "currency": "USD"}}`, a $2.00 list-cost ceiling. Change it with `--max-cost-cents`, or pass `0` for no cap. If the cap is hit, the session goes idle with `stop_reason=budget_reached` and the script prints a warning. The cumulative `usage` (tokens, `list_cost`) is printed after each session.
+
+For evals, `session_runner.provision(client, prefix=..., tenant_ids=..., user_ids=...)` creates isolated throwaway resources without writing any dot-files. `run_session(...)` returns a `SessionResult` with `session_id`, `answer`, `tool_events`, `memory_writes`, `usage`, `mounts`, `stop_reason` and `store_stats`.
