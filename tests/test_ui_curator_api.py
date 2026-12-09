@@ -102,3 +102,9 @@ def test_summaries_view_reads_body():
     p = Proposal(op="summary", run_id="r", phase="rem", subject="policy:prod-access", body="## policy:prod-access\n\nNeeds tenure and pairing.")
     s = api.summaries_view([p])
     assert s[0]["entity"] == "policy:prod-access" and "tenure" in s[0]["theme"]
+
+
+def test_blank_prefix_falls_back_to_stores_file(monkeypatch):
+    monkeypatch.setattr(api, "load_stores", lambda: {"org": "store_org", "tenants": {"acme": "store_acme"}, "users": {}})
+    assert api.target_for(None, {"scope": "org"}) == "store_org"
+    assert api.target_for(None, {"scope": "tenant:acme"}) == "store_acme"

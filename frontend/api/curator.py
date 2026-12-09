@@ -206,6 +206,12 @@ def guard_view(report: Any, max_loss: float = fx.MAX_LOSS) -> dict[str, Any]:
     }
 
 
+def target_for(c: Any, a: dict[str, Any]) -> str:
+    from curator.run import resolve_target_store
+
+    return resolve_target_store(c, a.get("prefix") or "im", a.get("scope", "org"), None if a.get("prefix") else load_stores())
+
+
 def live_run(a: dict[str, Any]) -> Iterator[dict[str, Any]]:
     import queue
     import threading
@@ -215,7 +221,7 @@ def live_run(a: dict[str, Any]) -> Iterator[dict[str, Any]]:
 
     c = client()
     prefix, scope = a.get("prefix") or "im", a.get("scope", "org")
-    target = a.get("target_store_id") or resolve_target_store(c, prefix, scope, None if a.get("prefix") else load_stores())
+    target = a.get("target_store_id") or target_for(c, a)
     cfg = CuratorConfig(
         prefix=prefix, scope=scope, target_store_id=target,
         staging_store_id=a.get("staging_store_id") or ensure_staging_store(c, prefix, scope),
@@ -311,7 +317,7 @@ def get_proposals(req: Any) -> dict[str, Any]:
     from curator.staging import MemoryStoreIO, load_proposals
 
     c = client()
-    sio = MemoryStoreIO(c, a.get("staging_store_id") or ensure_staging_store(c, a["prefix"], a.get("scope", "org")))
+    sio = MemoryStoreIO(c, a.get("staging_store_id") or ensure_staging_store(c, a.get("prefix") or "im", a.get("scope", "org")))
     return {"proposals": [proposal_view(p) for p in load_proposals(sio, a["run_id"], scope=a.get("scope", "org"))]}
 
 
@@ -345,11 +351,10 @@ def get_usage(req: Any) -> dict[str, Any]:
     a = args(req)
     if is_fixture(a):
         return fx.bundle()["usage"]
-    from curator.run import resolve_target_store
     from curator.staging import MemoryStoreIO
 
     c = client()
-    target = a.get("target_store_id") or resolve_target_store(c, a["prefix"], a.get("scope", "org"))
+    target = a.get("target_store_id") or target_for(c, a)
     return usage_view(MemoryStoreIO(c, target).read_all())
 
 

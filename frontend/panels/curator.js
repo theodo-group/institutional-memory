@@ -20,7 +20,7 @@ const CSS = `
 .cur .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .cur .bar .sp{flex:1}
 .cur button{font:inherit;border:1px solid var(--c-line);background:var(--c-card);color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer}
-.cur button.pri{background:var(--info);border-color:var(--info);color:#fff}
+.cur button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 .cur button.dng{background:var(--bad);border-color:var(--bad);color:#fff}
 .cur button:disabled{opacity:.5;cursor:default}
 .cur button.sm{padding:2px 8px;font-size:12px}
