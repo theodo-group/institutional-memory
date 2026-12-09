@@ -1,0 +1,21 @@
+frontend/panels/evals.js
+  s_2a913f5c2b0305::t_6f166b46452f4b 1,3-7,36-37,40,68-69,74,86,125,130,138,151-152,155,160-161,168-180,190,198-199,201-203,209,215,247,254-256
+frontend/panels/evals.css
+  s_2a913f5c2b0305::t_f375f4fb2eefef 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "19097644bf0f351cf1018ca10cd6a17c1138dd85",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
