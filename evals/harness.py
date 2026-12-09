@@ -10,7 +10,7 @@ from typing import Any, Callable, Protocol
 
 from evals import memory_metrics as mm
 from evals import spec as sp
-from evals.judge import Judge, score_items
+from evals.judge import Judge, score_items, summarise_items
 
 JUDGE_PRICE_PER_MTOK = {"input": 2.0, "output": 10.0}
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -24,6 +24,7 @@ class RunOutcome:
     memory_writes: list[dict[str, Any]] = field(default_factory=list)
     stop_reason: str | None = None
     tool_calls: int = 0
+    errors: list[str] = field(default_factory=list)
 
 
 class Backend(Protocol):
@@ -106,7 +107,7 @@ def evaluate_session(
         "memory_writes": len(outcome.memory_writes),
         "tool_calls": outcome.tool_calls,
         "growth": mm.growth(stores, view_all),
-        "errors": [],
+        "errors": [f"session: {e}" for e in outcome.errors],
     }
 
     if scenario.ledger_applies(session.id) and rules:
@@ -143,14 +144,21 @@ def evaluate_session(
                         facts=[{"id": f.id, "claim": f.claim} for f in sample], sources=sp.read_sources(sources),
                     )
                     verdicts = check["facts"]
+                    sampled_ids = [f.id for f in sample]
+                    returned = {v.get("id") for v in verdicts}
+                    unjudged = [fid for fid in sampled_ids if fid not in returned]
                     record["precision"] = {
-                        "memory_precision": mm.precision_from_verdicts(verdicts),
+                        "memory_precision": mm.precision_from_verdicts(verdicts, sampled_ids),
                         "sampled": len(sample),
                         "of_active": len(view.active),
-                        "unsupported": [v for v in verdicts if v["verdict"] != "supported"],
+                        "unsupported": [v for v in verdicts if v["verdict"] != "supported"]
+                        + [{"id": fid, "verdict": "unsupported", "reason": "no verdict returned by the judge"}
+                           for fid in unjudged],
                     }
                 except Exception as exc:
                     record["errors"].append(f"fact-check: {exc}")
+                    record["precision"] = {"memory_precision": None, "sampled": len(sample),
+                                           "of_active": len(view.active), "unsupported": []}
             else:
                 record["precision"] = {"memory_precision": None, "sampled": 0, "of_active": 0, "unsupported": []}
     return record
@@ -232,6 +240,9 @@ def carry_judgments(result: dict[str, Any], previous: dict[str, Any]) -> None:
         for key in JUDGED_FIELDS:
             if key in prev.get(s["id"], {}) and key not in s:
                 s[key] = prev[s["id"]][key]
+        if s.get("rubric", {}).get("items"):
+            s["rubric"] = {**s["rubric"], **summarise_items(s["rubric"]["items"])}
+            s["answer_score"] = s["rubric"]["score"]
     if "judge" in previous.get("usage", {}):
         result.setdefault("usage", {})["judge"] = previous["usage"]["judge"]
 
@@ -253,6 +264,7 @@ class ReplayBackend:
         return RunOutcome(
             session_id=prev.get("session_id", ""), answer=prev["answer"], usage=prev.get("usage"),
             stop_reason=prev.get("stop_reason"), tool_calls=prev.get("tool_calls", 0),
+            errors=[e.removeprefix("session: ") for e in prev.get("errors", []) if e.startswith("session: ")],
         )
 
     def fetch_stores(self, prov: dict[str, Any]) -> dict[str, dict[str, str]]:

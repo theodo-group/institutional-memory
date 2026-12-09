@@ -25,6 +25,20 @@ def check_thresholds(result: dict[str, Any], thresholds: dict[str, Any], expecte
         })
     for i, s in enumerate(sessions):
         final = i == expected_sessions - 1
+        # WARNING: fail closed. A session that did not end with end_turn (budget_reached, stream_closed,
+        # terminated, retries_exhausted, refusal, unknown) or hit a judge/session error is not a pass.
+        if s.get("stop_reason") != "end_turn":
+            checks.append({"check": "stop_reason", "where": s["id"], "value": s.get("stop_reason"), "op": "==",
+                           "limit": "end_turn", "status": "fail"})
+        if s.get("errors"):
+            checks.append({"check": "session_errors", "where": s["id"], "value": len(s["errors"]), "op": "<=",
+                           "limit": 0, "status": "fail"})
+        if "rubric" in s:
+            hard = s["rubric"].get("hard_violations")
+            if hard is None:
+                hard = [it["id"] for it in s["rubric"].get("items", [])
+                        if it.get("type") == "must_not_include" and it.get("verdict") == "fail"]
+            checks.append(_check("forbidden_violations", len(hard), "<=", thresholds.get("violations_max"), s["id"]))
         key = "final_answer_score_min" if final else "answer_score_min"
         if "answer_score" in s:
             checks.append(_check("answer_score", s["answer_score"], ">=", thresholds.get(key), s["id"]))

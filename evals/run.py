@@ -63,7 +63,7 @@ class LiveBackend:
         )
         return RunOutcome(
             session_id=res.session_id, answer=res.answer, usage=res.usage, memory_writes=res.memory_writes,
-            stop_reason=res.stop_reason, tool_calls=len(res.tool_events),
+            stop_reason=res.stop_reason, tool_calls=len(res.tool_events), errors=list(getattr(res, "errors", [])),
         )
 
     def fetch_stores(self, prov: dict[str, Any]) -> dict[str, dict[str, str]]:
@@ -96,7 +96,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--scenario", action="append", default=[], help="scenario name (repeatable)")
     p.add_argument("--all", action="store_true", help="run every scenario in evals/scenarios/")
-    p.add_argument("--today", default=date.today().isoformat(), help="date given to the agent (YYYY-MM-DD)")
+    p.add_argument("--today", default=None,
+                   help="date given to the agent (YYYY-MM-DD); default: today, or the original run's date with --rescore")
     p.add_argument("--judge-model", default=JUDGE_MODEL)
     p.add_argument("--no-judge", action="store_true", help="skip LLM judging (memory metrics only)")
     p.add_argument("--precision-sample", type=int, default=8, help="facts sampled per precision check")
@@ -139,7 +140,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ok  {s.name}: {len(s.sessions)} sessions, rubrics {[x.rubric for x in s.sessions]}")
         return 0
 
-    today = date.fromisoformat(args.today)
+    if args.today:
+        today = date.fromisoformat(args.today)
+    elif args.rescore:
+        prev_run = json.loads((args.rescore / "results.json").read_text())
+        prev_today = prev_run.get("today") or next((s.get("today") for s in prev_run.get("scenarios", []) if s.get("today")), None)
+        today = date.fromisoformat(prev_today) if prev_today else date.today()
+    else:
+        today = date.today()
     needs_api = not args.no_judge or not args.rescore
     if needs_api and not os.environ.get("ANTHROPIC_API_KEY"):
         print("Set ANTHROPIC_API_KEY (or use --rescore with --no-judge).")

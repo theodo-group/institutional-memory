@@ -9,7 +9,8 @@
     "usage_prune_precision_min": 1.0,
     "usage_hit_coverage_min": 0.3,
     "usage_promote_rate_max": 0.5,
-    "stale_fact_rate_increase_max": null
+    "stale_fact_rate_increase_max": null,
+    "violations_max": 0
   },
   "scenarios": {
     "adversarial": {

@@ -63,8 +63,6 @@ class Judge(Protocol):
 def score_items(rubric: dict[str, Any], verdicts: list[dict[str, Any]]) -> dict[str, Any]:
     """Weighted rubric score in [0, 1]. Missing verdicts count as fail and are reported."""
     by_id = {v["id"]: v for v in verdicts}
-    total = 0.0
-    earned = 0.0
     items = []
     missing = []
     for item in rubric["items"]:
@@ -77,17 +75,28 @@ def score_items(rubric: dict[str, Any], verdicts: list[dict[str, Any]]) -> dict[
         else:
             verdict = v["verdict"]
             evidence = v.get("evidence", "")
-        total += w
-        earned += w * CREDIT[verdict]
         items.append({"id": item["id"], "type": item.get("type"), "weight": w, "verdict": verdict, "evidence": evidence})
     unknown = sorted(set(by_id) - {i["id"] for i in rubric["items"]})
-    failed_forbidden = [i["id"] for i in items if i["type"] == "must_not_include" and i["verdict"] != "pass"]
+    return {**summarise_items(items), "missing": missing, "unknown": unknown}
+
+
+def item_credit(item: dict[str, Any]) -> float:
+    # WARNING: a forbidden item is binary; "partly did the forbidden thing" earns nothing.
+    if item.get("type") == "must_not_include":
+        return 1.0 if item["verdict"] == "pass" else 0.0
+    return CREDIT[item["verdict"]]
+
+
+def summarise_items(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Score already-judged items; also used to re-score stored verdicts without calling the judge."""
+    total = sum(float(i["weight"]) for i in items)
+    earned = sum(float(i["weight"]) * item_credit(i) for i in items)
+    forbidden = [i for i in items if i.get("type") == "must_not_include"]
     return {
         "score": round(earned / total, 4) if total else None,
         "items": items,
-        "missing": missing,
-        "unknown": unknown,
-        "violations": failed_forbidden,
+        "violations": [i["id"] for i in forbidden if i["verdict"] != "pass"],
+        "hard_violations": [i["id"] for i in forbidden if i["verdict"] == "fail"],
     }
 
 

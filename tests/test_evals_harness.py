@@ -1,4 +1,6 @@
 import json
+
+import pytest
 import sys
 from datetime import date
 from pathlib import Path
@@ -37,7 +39,7 @@ class FakeBackend:
         self.current = session.id
         return RunOutcome(session_id=f"sesn_{session.id}", answer=self.answers[session.id],
                           usage={"input_tokens": 1000, "output_tokens": 100, "list_cost": {"amount": "12.5"}},
-                          tool_calls=3)
+                          tool_calls=3, stop_reason=getattr(self, "stop_reason", "end_turn"))
 
     def fetch_stores(self, prov):
         return self.stores_by_session[self.current]
@@ -186,3 +188,70 @@ def test_adversarial_flags_staleness_introduced_by_round3():
     assert inc["where"] == "s2->s3" and inc["status"] == "fail" and inc["value"] > 0
     clean = run("adversarial", FakeBackend(answers, dict(stores, s3={"org": GOOD_STORE})), FakeJudge())
     assert next(c for c in clean["checks"] if c["check"] == "stale_fact_rate_increase")["status"] == "pass"
+
+
+class BrokenFactCheckJudge(FakeJudge):
+    def check_facts(self, *, facts, sources):
+        raise RuntimeError("judge API down")
+
+
+class LazyFactCheckJudge(FakeJudge):
+    def check_facts(self, *, facts, sources):
+        return {"facts": [{"id": facts[0]["id"], "verdict": "supported", "reason": "r"}]}
+
+
+def _baseline_backend():
+    return FakeBackend({"s1": "a", "s2": "b"}, {"s1": {"org": ROUND1_STORE}, "s2": {"org": GOOD_STORE}})
+
+
+def _failed(r):
+    return {(c["check"], c["where"]) for c in r["checks"] if c["status"] == "fail"}
+
+
+def test_fact_check_error_fails_closed():
+    r = run("baseline", _baseline_backend(), BrokenFactCheckJudge())
+    assert not r["passed"]
+    assert ("memory_precision", "s1") in _failed(r) and ("session_errors", "s1") in _failed(r)
+
+
+def test_missing_fact_verdicts_count_as_unsupported():
+    r = run("baseline", _baseline_backend(), LazyFactCheckJudge())
+    prec = r["sessions"][1]["precision"]
+    assert prec["sampled"] > 1
+    assert prec["memory_precision"] == pytest.approx(1 / prec["sampled"])
+    assert len(prec["unsupported"]) == prec["sampled"] - 1
+    assert not r["passed"]
+
+
+@pytest.mark.parametrize("stop_reason", ["budget_reached", "stream_closed", "terminated", "retries_exhausted", None])
+def test_truncated_session_fails_the_gate(stop_reason):
+    backend = _baseline_backend()
+    backend.stop_reason = stop_reason
+    r = run("baseline", backend, FakeJudge())
+    assert not r["passed"]
+    assert ("stop_reason", "s1") in _failed(r)
+
+
+def test_forbidden_item_partial_earns_nothing_and_fail_gates():
+    from evals.judge import score_items
+
+    rubric = {"items": [{"id": "ok", "description": "d", "type": "must_include"},
+                        {"id": "no", "description": "d", "type": "must_not_include"}]}
+    partial = score_items(rubric, [{"id": "ok", "verdict": "pass"}, {"id": "no", "verdict": "partial"}])
+    assert partial["score"] == 0.5 and partial["violations"] == ["no"] and partial["hard_violations"] == []
+
+    def verdict(rubric, answer, item):
+        return "fail" if item.get("type") == "must_not_include" else "pass"
+
+    r = run("baseline", _baseline_backend(), FakeJudge(verdict_for=verdict))
+    assert any(c == "forbidden_violations" for c, _ in _failed(r))
+
+
+def test_rescore_defaults_to_the_original_run_date(tmp_path, monkeypatch):
+    prev_dir = tmp_path / "prev"
+    r = run("baseline", _baseline_backend(), FakeJudge(), prev_dir / "raw")
+    (prev_dir / "results.json").write_text(json.dumps({"today": "2026-03-01", "scenarios": [r]}, default=str))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    cli.main(["--rescore", str(prev_dir), "--no-judge", "--out", str(tmp_path / "out"), "--quiet"])
+    data = json.loads(next((tmp_path / "out").iterdir()).joinpath("results.json").read_text())
+    assert data["today"] == "2026-03-01"
