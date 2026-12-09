@@ -167,7 +167,13 @@ def api_setup(_body: dict) -> dict:
     client()  # fail early with a clear message if the key is missing
     import create_agent
 
-    create_agent.main()
+    # create_agent.main() parses sys.argv; don't let it see this server's --port flag.
+    saved_argv = sys.argv
+    sys.argv = ["create_agent.py"]
+    try:
+        create_agent.main()
+    finally:
+        sys.argv = saved_argv
     return api_status({})
 
 
