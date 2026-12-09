@@ -223,6 +223,30 @@ def api_reset_memory(req) -> dict:
     return {"deleted": len(ids), "snapshot": str(Path(snap).relative_to(REPO_ROOT)) if Path(snap).is_absolute() else str(snap)}
 
 
+def api_add_store(req) -> dict:
+    """Create a tenant or user store and record it in .stores.json (like create_agent.py --stores-only)."""
+    import re
+
+    from session_runner import create_store
+
+    body = req.body or {}
+    scope = body.get("scope")
+    ident = str(body.get("id") or "").strip().lower()
+    if scope not in ("tenant", "user"):
+        raise ApiError("scope must be tenant or user.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", ident):
+        raise ApiError("id must be 1-40 chars of a-z, 0-9, - or _.")
+    data = stores()
+    if not data.get("org"):
+        raise ApiError("No org store yet. Run setup first.", 409)
+    bucket = data["tenants" if scope == "tenant" else "users"]
+    if ident in bucket:
+        raise ApiError(f"{scope} {ident} already has a store.", 409)
+    bucket[ident] = create_store(client(), str(body.get("prefix") or "im"), scope, ident)
+    (REPO_ROOT / ".stores.json").write_text(json.dumps(data, indent=2) + "\n")
+    return {"stores": data, "store_id": bucket[ident]}
+
+
 def api_interrupt(req) -> dict:
     session_id = (req.body or {}).get("session_id")
     if not session_id:
@@ -324,6 +348,7 @@ ROUTES = {
     "GET /api/memories/{id}/versions": api_memory_versions,
     "DELETE /api/memories/{id}": api_delete_memory,
     "POST /api/memories/reset": api_reset_memory,
+    "POST /api/stores": api_add_store,
     "POST /api/interrupt": api_interrupt,
     "POST /api/chat": stream_chat,
 }

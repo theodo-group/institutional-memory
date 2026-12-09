@@ -194,3 +194,9 @@ svg.spark circle { fill: var(--accent); }
 .rel { position: relative; }
 .pop.cap-pop { min-width: 0; width: 260px; }
 .ic.emoji { width: 18px; height: 18px; display: inline-grid; place-items: center; font-size: 15px; line-height: 1; flex: none; }
+#top .scope-wrap { overflow: visible; }
+#scope { flex-wrap: nowrap; gap: 4px; }
+.chip.static { cursor: default; }
+.pop-input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 5px 8px; font-size: 13px; }
+.pop.scope-pop { min-width: 0; width: 260px; }
+#top .group.rel { overflow: visible; }

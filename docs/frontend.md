@@ -30,10 +30,10 @@ Local test UI: a stdlib HTTP server plus a vanilla-JS shell that loads one ES mo
 
 - **Left rail**: one icon tab per panel. Hover shows the title. Arrow keys move between tabs and `⌥1`…`⌥9` jumps to a tab. ⌥-click, shift-click or right-click pins a panel to the side. `⌥\` or ▥ toggles the split. ◐ switches between light and dark.
 - **Top bar**, shared by every panel:
-  - Scope chips: org is always on. Tenant and user chips act as radio buttons and come from `.stores.json`, falling back to `.memory_store_id`.
+  - Scope chips: org is always on. Tenant and user chips act as radio buttons and come from `.stores.json`, falling back to `.memory_store_id`. `+` creates a tenant or user store through `POST /api/stores`.
   - As-of date: shown in amber when it is not today.
   - Spend-cap chip.
-  - Health dot: click it to see ids, routes and API modules that failed to load.
+  - Health dot: click it to see ids, routes and API modules that failed to load. When setup is needed, it also offers a *Create agent & memory* button.
 - A panel stays mounted once it has been shown. Switching tabs hides it, so streams keep running.
 
 ## Adding an API module

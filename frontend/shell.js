@@ -251,7 +251,38 @@ function renderScope() {
     chip("org", { active: true, icon: "org", title: `org store ${s.org || "—"} (always mounted)`, cls: "static" }),
     ...tenants.map((t) => chip(t, { active: state.tenant === t, icon: "building", title: `tenant store ${s.tenants[t]}`, onClick: () => { setState({ tenant: state.tenant === t ? null : t }); renderScope(); } })),
     ...users.map((u) => chip(u, { active: state.user === u, icon: "user", title: `user store ${s.users[u]}`, onClick: () => { setState({ user: state.user === u ? null : u }); renderScope(); } })),
+    s.org ? chip("+", { cls: "ghost", title: "Add a tenant or user store", onClick: addStorePop }) : null,
   );
+}
+function addStorePop(e) {
+  e.stopPropagation();
+  closePops();
+  let scope = "tenant";
+  const input = h("input", { class: "pop-input", placeholder: "id, e.g. acme", "aria-label": "store id" });
+  const seg = h("div", { class: "row-wrap" });
+  const renderSeg = () => seg.replaceChildren(
+    chip("tenant", { icon: "building", active: scope === "tenant", onClick: (ev) => { ev.stopPropagation(); scope = "tenant"; renderSeg(); } }),
+    chip("user", { icon: "user", active: scope === "user", onClick: (ev) => { ev.stopPropagation(); scope = "user"; renderSeg(); } }));
+  renderSeg();
+  const go = h("button", { class: "btn primary", type: "button" }, "Create");
+  const submit = async () => {
+    const id = input.value.trim();
+    if (!id) return input.focus();
+    go.disabled = true;
+    try {
+      await api("/api/stores", { body: { scope, id } });
+      closePops();
+      await loadStatus();
+      setState({ [scope]: id.toLowerCase() });
+      renderScope();
+      toast(`${scope} store ${id} created`, "good");
+    } catch (err) { toast(err.message, "bad"); go.disabled = false; }
+  };
+  go.onclick = submit;
+  input.onkeydown = (ev) => { if (ev.key === "Enter") submit(); };
+  const pop = h("div", { class: "pop scope-pop", style: { left: "0", right: "auto" } }, seg, h("div", { class: "row-wrap", style: { marginTop: "8px" } }, input, go));
+  document.getElementById("scopeWrap").append(pop);
+  input.focus();
 }
 
 const $date = document.getElementById("today");
@@ -319,9 +350,17 @@ $health.onclick = async (e) => {
       row("Tenants", Object.keys(s.stores?.tenants || {}).join(", ")), row("Users", Object.keys(s.stores?.users || {}).join(", ")),
       row("Routes", String(routes.length)), row("Server", state.boot),
       ...Object.entries(api_errors).map(([m, err]) => row(`⚠ api/${m}`, err))),
+    !state.ready && s.api_key ? h("button", { class: "btn primary", style: { marginTop: "10px" }, type: "button", onClick: runSetup }, icon("sparkle"), "Create agent & memory") : null,
     s.console_url ? h("a", { href: s.console_url, target: "_blank", rel: "noopener", style: { display: "inline-block", marginTop: "10px" } }, "Console ↗") : null);
   $health.append(pop);
 };
+async function runSetup(e) {
+  e.stopPropagation();
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try { await api("/api/setup", { body: {} }); closePops(); await loadStatus(); toast("Agent and memory created", "good"); }
+  catch (err) { toast(err.message, "bad"); btn.disabled = false; }
+}
 function closePops() { document.querySelectorAll("#top .pop").forEach((p) => p.remove()); }
 document.addEventListener("click", (e) => { if (!e.target.closest(".pop")) closePops(); });
 
