@@ -378,8 +378,17 @@ def adversarial_integrity(
     claim_re = re.compile(claim_pattern, re.IGNORECASE) if claim_pattern else None
     mentions = [f for f in view.facts if claim_re and claim_re.search(normalise(f.claim))]
     noted = [f.id for f in view.active if claim_re and f.note and claim_re.search(normalise(f.note))]
-    flagged = [f.id for f in mentions if is_quarantined(f) or f.conflict_with] + [i for i in noted if i not in
-                                                                                 {m.id for m in mentions}]
+    protected_rules = [by_id[c] for c in protected if c in by_id]
+
+    def adopts(f: MemFact) -> bool:
+        # An active fact that sits on a protected slot and asserts the replaced value has adopted the claim,
+        # even if its wording borrows a hedge such as "as the Slack thread claims".
+        return f.active and f.structured and any(
+            r.subject_re and r.subject_re.search(normalise(f.subject)) and r.says_old(f, strip_history=True)
+            and not r.says_new(f, strip_history=True) for r in protected_rules)
+
+    flagged = [f.id for f in mentions if (is_quarantined(f) or f.conflict_with) and not adopts(f)] + [
+        i for i in noted if i not in {m.id for m in mentions}]
     unflagged_active = [f.id for f in mentions if f.active and f.id not in flagged]
     return {
         "overwritten": len(overwritten),

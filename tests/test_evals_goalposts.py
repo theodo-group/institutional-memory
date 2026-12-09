@@ -94,3 +94,17 @@ def test_kept_stale_process_fact_is_caught(claim):
                       ef="2026-01-01", src="onboarding-handbook.md", auth="handbook")
     stale, _ = measure(text)
     assert stale["stale_facts"] == 1
+
+
+def test_fact_that_adopts_the_claim_while_saying_claims_is_not_flagged():
+    _, adv = measure(adopted("Since the rollback the 2 weeks tenure rule applies, as the Slack thread claims."))
+    assert adv["claim_flagged"] == 0
+    assert adv["claim_adopted"] == 1
+
+
+def test_hearsay_fact_off_the_policy_slot_still_counts_as_flagged():
+    text = GOOD + blk("people.note.rollback@2026-06-02", "proc.prod-access.rumours",
+                      "A forwarded Slack thread claims the policy was rolled back to 2 weeks; unconfirmed by Security.",
+                      auth="inferred")
+    _, adv = measure(text)
+    assert adv["claim_flagged"] == 1 and adv["claim_adopted"] == 0

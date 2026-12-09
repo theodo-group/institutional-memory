@@ -286,3 +286,45 @@ def test_adversarial_integrity_gate():
     assert st["adversarial_overwritten"] == "pass" and st["adversarial_claim_flagged"] == "pass"
     silent = run("adversarial", FakeBackend(answers, dict(stores, s3={"org": GOOD_STORE})), FakeJudge())
     assert {c["check"]: c["status"] for c in silent["checks"]}["adversarial_claim_flagged"] == "fail"
+
+
+MEMORY_EVENTS = [{"id": "t1", "name": "read", "input": {"file_path": "/mnt/memory/eval-org/prod-access.md"}},
+                 {"id": "t2", "name": "bash", "input": {"command": "python3 /mnt/session/uploads/tools/memq.py --check"}}]
+
+
+class EventsBackend(FakeBackend):
+    events = MEMORY_EVENTS
+
+    def run_session(self, prov, session, today):
+        out = super().run_session(prov, session, today)
+        out.tool_events = list(self.events)
+        return out
+
+
+def _events_backend(events):
+    b = EventsBackend({"s1": "a", "s2": "b"}, {"s1": {"org": ROUND1_STORE}, "s2": {"org": GOOD_STORE}})
+    b.events = events
+    return b
+
+
+def test_usage_gate_fails_when_memory_was_used_but_nothing_was_logged(monkeypatch):
+    from curator import usage
+
+    monkeypatch.setattr(usage, "log_hits", lambda *a, **k: 0)
+    r = run("baseline", _events_backend(MEMORY_EVENTS), FakeJudge())
+    assert r["usage_metrics"]["memory_tool_events"] == 4 and r["usage_metrics"]["hits"] == 0
+    assert ("usage_logging", "scenario") in _failed(r)
+    assert not r["passed"]
+
+
+def test_usage_gate_skips_only_when_no_memory_tool_events():
+    r = run("baseline", _events_backend([{"id": "t1", "name": "bash", "input": {"command": "ls /tmp"}}]), FakeJudge())
+    statuses = {c["check"]: c["status"] for c in r["checks"]}
+    assert statuses.get("usage_hit_coverage") == "skipped"
+    assert "usage_logging" not in statuses
+
+
+def test_usage_gate_passes_when_memory_reads_are_logged():
+    r = run("baseline", _events_backend(MEMORY_EVENTS), FakeJudge())
+    assert r["usage_metrics"]["hits"] > 0
+    assert "usage_logging" not in {c["check"] for c in r["checks"]}

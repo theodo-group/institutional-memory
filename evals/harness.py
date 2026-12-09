@@ -249,6 +249,11 @@ def run_scenario(
     return result
 
 
+def is_memory_tool_event(event: dict[str, Any]) -> bool:
+    text = json.dumps(event.get("input") or {}, default=str)
+    return "/mnt/memory" in text or "memq" in text
+
+
 class UsageTracker:
     """Logs memory hits per session into a per-run usage DB (curator.usage) and derives the usage_* metrics."""
 
@@ -265,6 +270,7 @@ class UsageTracker:
         self.db = db
         self.errors: list[str] = []
         self.events_seen = 0
+        self.memory_events = 0
 
     def log(self, outcome: RunOutcome, session: sp.SessionSpec, stores: dict[str, dict[str, str]]) -> None:
         try:
@@ -273,6 +279,7 @@ class UsageTracker:
             from curator import usage
 
             self.events_seen += len(outcome.tool_events)
+            self.memory_events += sum(1 for e in outcome.tool_events if is_memory_tool_event(e))
             files: dict[str, str] = {}
             for key in visible_store_keys(stores, session):
                 files.update(stores[key])
@@ -303,9 +310,12 @@ class UsageTracker:
                 f.id for f in view.active for r in rules if r.about(f) and r.says_new(f)
             }
             out = mm.usage_metrics(proposals, survivors, len(view.facts), hit_subjects, {f.subject for f in view.active})
-            if not self.events_seen:
+            # WARNING: skip the coverage gate only when the agent genuinely never touched memory. Memory
+            # tool events with zero logged hits mean the usage logger broke, which must fail the gate.
+            if not self.memory_events:
                 out["hit_coverage"] = None
             out["hits"] = hits
+            out["memory_tool_events"] = self.memory_events
             out["proposals"] = {op: sum(1 for p in proposals if p.op == op) for op in ("prune", "promote")}
             out["errors"] = self.errors
             return out

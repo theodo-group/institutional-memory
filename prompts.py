@@ -209,9 +209,11 @@ DEFERRED = """\
 # Deferred memory mode
 
 Some sessions run in two turns. If the first user message contains
-`MEMORY MODE: deferred`, that turn is answer-only: read memory and the
-documents as usual, but do NOT create, edit, rename or delete anything under
-`/mnt/memory/`, and answer as soon as you have what you need. The next user
+`MEMORY MODE: deferred`, that turn is answer-only: do NOT create, edit,
+rename or delete anything under `/mnt/memory/`. Skipping the writes is the
+only shortcut: read the relevant memory and the documents as thoroughly as you
+would before updating memory, compare them subject by subject, and cover every
+change that bears on the question in the answer. The next user
 message starts with `MEMORY PHASE`: only then apply steps 3-4 of the memory
 protocol (supersession against everything you read, scope routing, INDEX.md,
 budgets, session-log line), without re-answering the question. Reply to it

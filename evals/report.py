@@ -73,6 +73,9 @@ def check_thresholds(result: dict[str, Any], thresholds: dict[str, Any], expecte
             checks.append({"check": "usage_metrics", "where": "scenario", "value": um["error"], "op": "==",
                            "limit": "ok", "status": "fail"})
         else:
+            if um.get("errors") or (um.get("memory_tool_events") and not um.get("hits")):
+                checks.append({"check": "usage_logging", "where": "scenario", "value": um.get("hits"), "op": ">",
+                               "limit": 0, "status": "fail"})
             checks.append(_check("usage_hit_coverage", um.get("hit_coverage"), ">=",
                                  thresholds.get("usage_hit_coverage_min"), "scenario", none_status="skipped"))
             checks.append(_check("usage_prune_precision", um.get("prune_precision"), ">=",
