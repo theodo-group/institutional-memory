@@ -18,7 +18,9 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -240,12 +242,17 @@ def _cache_load() -> dict[str, str]:
         return {}
 
 
+_CACHE_LOCK = threading.Lock()
+
+
 def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = True,
                 mount_dir: str = DOCS_MOUNT_DIR) -> list[dict[str, str]]:
-    """Upload docs (skipping ones already uploaded with identical content)."""
+    """Upload docs (skipping ones already uploaded with identical content). Files are checked in parallel."""
+    paths = list(paths)
     cache = _cache_load()
-    mounted = []
-    for path in paths:
+    new_entries: dict[str, str] = {}
+
+    def one(path: Path) -> dict[str, Any]:
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         file_id = cache.get(digest)
@@ -256,15 +263,24 @@ def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = Tru
                 file_id = None
         status = "cached"
         if not file_id:
-            uploaded = client.beta.files.upload(file=(path.name, data, "text/plain"))
-            file_id = uploaded.id
-            cache[digest] = file_id
+            file_id = client.beta.files.upload(file=(path.name, data, "text/plain")).id
+            new_entries[digest] = file_id
             status = "uploaded"
         if verbose:
             print(f"  {status:8} {path.name} -> {file_id}")
-        mounted.append({"name": path.name, "file_id": file_id, "cached": status == "cached",
-                        "mount_path": f"{mount_dir}/{path.name}"})
-    FILE_CACHE.write_text(json.dumps(cache, indent=2, sort_keys=True))
+        return {"name": path.name, "file_id": file_id, "cached": status == "cached",
+                "mount_path": f"{mount_dir}/{path.name}"}
+
+    if len(paths) > 1:
+        with ThreadPoolExecutor(max_workers=min(8, len(paths))) as pool:
+            mounted = list(pool.map(one, paths))
+    else:
+        mounted = [one(p) for p in paths]
+    if new_entries:
+        with _CACHE_LOCK:
+            merged = _cache_load()
+            merged.update(new_entries)
+            FILE_CACHE.write_text(json.dumps(merged, indent=2, sort_keys=True))
     return mounted
 
 
@@ -388,14 +404,16 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
         if on_event is not None:
             on_event(event)
 
-    docs = []
+    docs: list[dict[str, str]] = []
+    tools: list[dict[str, str]] = []
     if paths:
         log("Uploading docs (Files API, content-hash cache)...")
-        docs = upload_docs(client, paths, verbose=verbose)
-
-    tools = []
-    if mount_memq and MEMQ_PATH.exists():
-        tools = upload_docs(client, [MEMQ_PATH], verbose=verbose, mount_dir=TOOLS_MOUNT_DIR)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        docs_f = pool.submit(upload_docs, client, paths, verbose=verbose) if paths else None
+        tools_f = (pool.submit(upload_docs, client, [MEMQ_PATH], verbose=verbose, mount_dir=TOOLS_MOUNT_DIR)
+                   if mount_memq and MEMQ_PATH.exists() else None)
+        docs = docs_f.result() if docs_f else []
+        tools = tools_f.result() if tools_f else []
 
     if org_access is None:
         org_access = "read_write" if docs else "read_only"
@@ -479,6 +497,7 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     stop_reason = None
     session_errors: list[str] = []
     tool_by_id: dict[Any, dict[str, Any]] = {}
+    stats_threads: list[threading.Thread] = []
     log("\nAgent working...\n")
     stream_kwargs: dict[str, Any] = {"event_deltas": ["agent.message", "agent.thinking"]} if stream_deltas else {}
     with client.beta.sessions.events.stream(session.id, **stream_kwargs) as stream:
@@ -528,7 +547,10 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                     entry["is_error"] = bool(getattr(event, "is_error", False))
                     emit(type="tool_result", id=entry["id"], output=entry["output"], is_error=entry["is_error"])
                     if on_event is not None and entry["name"] != "?" and _is_memory_write(entry["name"], entry["input"]):
-                        _emit_live_stats(client, scoped, mounts, entry["input"], emit)
+                        bg = threading.Thread(target=_emit_live_stats, daemon=True,
+                                              args=(client, scoped, mounts, entry["input"], emit))
+                        bg.start()
+                        stats_threads.append(bg)
             elif event.type == "session.error":
                 session_errors.append(str(getattr(event, "error", event)))
                 emit(type="error", message=session_errors[-1])
@@ -569,11 +591,17 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                      db=usage_log if isinstance(usage_log, str) else None)
         except Exception as exc:
             log(f"  (usage log failed: {exc})")
+    for bg in stats_threads:
+        bg.join()
     if report_stores:
-        for scope, res in scoped:
-            stats = store_stats(fetch_store(client, res["memory_store_id"]), scope)
-            result.store_stats[scope] = stats
-            emit(type="store_stats", scope=scope, stats=stats)
+        def final_stats(item: tuple[str, dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+            scope, res = item
+            return scope, store_stats(fetch_store(client, res["memory_store_id"]), scope)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for scope, stats in pool.map(final_stats, scoped):
+                result.store_stats[scope] = stats
+                emit(type="store_stats", scope=scope, stats=stats)
         if verbose:
             print_store_report(result.store_stats)
             if usage:
