@@ -11,3 +11,4 @@ outputs/
 __pycache__/
 snapshots/
 .memory_usage.sqlite
+frontend/api/zz_*.py
