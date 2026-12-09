@@ -1,0 +1,28 @@
+curator/staging.py
+  s_2a913f5c2b0305::t_3d12143f6d3008 293-296
+  s_2a913f5c2b0305::t_2ff4751b429fb6 1-292,297-308
+curator/run.py
+  s_2a913f5c2b0305::t_fa10e84e3b3a75 1-150
+curator/deep.py
+  s_2a913f5c2b0305::t_8685c068a121dd 1-9
+curator/light.py
+  s_2a913f5c2b0305::t_424b278c49c6cc 1-7
+curator/rem.py
+  s_2a913f5c2b0305::t_d458536420a054 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ba667695161eac29f8a50b3ccecb062c64d5cccf",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
