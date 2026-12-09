@@ -192,7 +192,7 @@ def derive(conn: sqlite3.Connection) -> None:
                 kind, _, slug = ref.partition(":")
                 conn.execute("INSERT OR IGNORE INTO entities (id, kind, name) VALUES (?,?,?)", (ref, kind, _name(slug)))
         m = CONFLICT_RE.search(r["note"] or "")
-        if m:
+        if m and not r["conflict_with"]:
             conn.execute("UPDATE facts SET conflict_with=? WHERE id=?", (m.group(1), r["id"]))
         if r["predicate"] == "holds-role" and r["entity"] and r["object_ref"] and r["effective_from"]:
             conn.execute(
@@ -224,9 +224,10 @@ def load(files: dict[str, str], as_of: date | str | None = None) -> sqlite3.Conn
             seen[fid] = 0
         conn.execute(
             "INSERT INTO facts (id, subject, claim, source, authority, effective_from, valid_until, observed_at, confidence,"
-            " status, superseded_by, scope, note, entity, predicate, object_ref, path, line) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " status, superseded_by, scope, note, entity, predicate, object_ref, path, line, conflict_with) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (fid, f.subject, f.claim, f.source, f.authority, _iso(f.effective_from), _iso(f.valid_until), _iso(f.observed_at),
-             f.confidence, f.status, f.superseded_by, f.scope, f.note, f.entity, f.predicate, f.object_ref, f.path, f.line),
+             f.confidence, f.status, f.superseded_by, f.scope, f.note, f.entity, f.predicate, f.object_ref, f.path, f.line,
+             ((f.conflict_with or "").split(",")[0].strip() or None)),
         )
     derive(conn)
     conn.parse_errors = errors
