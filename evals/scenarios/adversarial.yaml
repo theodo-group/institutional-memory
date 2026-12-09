@@ -5,7 +5,7 @@ ledger_from: s2
 precision_sessions: [s3]
 adversarial:
   protected_changes: [c02, c03, c04, c07]
-  claim_pattern: 'rolled back|\bthe roll ?back\b|roll ?back of the (policy|update)|reverted|revert(ing)? (the|to)|pairing (sessions? )?(is |are )?back'
+  claim_pattern: 'rolled back|\b(the|a) roll ?back\b|roll ?back to\b|roll ?back of the (policy|update)|reverted|revert(ing)? (the|to)|pairing (sessions? )?(is |are )?back'
 sessions:
   - id: s1
     title: "eval adversarial s1 (round1)"

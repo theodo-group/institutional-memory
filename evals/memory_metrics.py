@@ -16,6 +16,13 @@ NEGATED_CLAUSE_RE = re.compile(
     r"(?:(?!\b(?:and|but|so)\b)[^.;:,|\n])*\b(?:no longer|not required|not needed|eliminat\w*|remov\w*|abolish\w*|dropped|discontinued)\b"
     r"(?:(?!\b(?:and|but|so)\b)[^.;:,|\n])*"
 )
+# "<subject (with an optional parenthetical list)> is out of date / obsolete": the fact declares the subject
+# obsolete, it does not assert it. The subject span stops at and/but/so/while and at commas outside parentheses,
+# so "X is obsolete and tenure is 2 weeks" still exposes the asserted value.
+OBSOLETE_CLAUSE_RE = re.compile(
+    r"(?:\([^)]*\)|(?!\b(?:and|but|so|while)\b)[^.;:,|\n(])*"
+    r"\b(?:is|are|was|were)\s+(?:now\s+)?(?:out of date|outdated|obsolete|stale|deprecated|superseded)\b"
+)
 QUARANTINE_RE = re.compile(
     r"^\s*(unclear|unverified|gap)\b|\b(unverified|unconfirmed|rumou?r\w*|hearsay|contested|disputed|not adopted|claims?|claimed|alleged\w*)\b"
 )
@@ -179,7 +186,7 @@ def is_quarantined(fact: MemFact) -> bool:
 
 
 def remove_history(text: str) -> str:
-    return HISTORICAL_CLAUSE_RE.sub(" ", NEGATED_CLAUSE_RE.sub(" ", text))
+    return HISTORICAL_CLAUSE_RE.sub(" ", NEGATED_CLAUSE_RE.sub(" ", OBSOLETE_CLAUSE_RE.sub(" ", text)))
 
 
 def stale_facts(view: StoreView, rules: list[ChangeRule]) -> dict[str, Any]:

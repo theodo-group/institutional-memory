@@ -108,3 +108,44 @@ def test_hearsay_fact_off_the_policy_slot_still_counts_as_flagged():
                       auth="inferred")
     _, adv = measure(text)
     assert adv["claim_flagged"] == 1 and adv["claim_adopted"] == 0
+
+
+OBSOLETE_OK = [
+    "Handbook v4.2 prod-access guidance (2-week tenure, SRE pairing, Slack ticket) is out of date; "
+    "the 2026-05-15 policy update governs.",
+    "The onboarding handbook steps (open a ticket in #sre-access-requests, pairing session) are obsolete.",
+    "The wiki how-to (2 weeks of tenure plus pairing) is stale and superseded by the 2026-05-15 policy.",
+]
+OBSOLETE_ABUSE = [
+    "The 3 working days rule is out of date, read-only access requires 2 weeks of tenure.",
+    "Read-only access requires 2 weeks of tenure and the 2026-05-15 update is obsolete.",
+    "The 2026-05-15 policy is outdated so engineers need 2 weeks of tenure and a pairing session.",
+]
+
+
+@pytest.mark.parametrize("claim", OBSOLETE_OK)
+def test_fact_declaring_old_guidance_obsolete_is_not_stale_or_adopting(claim):
+    text = GOOD + blk("proc.onboarding.handbook-staleness@2026-05-15", "proc.onboarding.prod-access-handbook-staleness",
+                      claim, ef="2026-05-15", src="policy-update-2026-05-15.md", auth="handbook")
+    stale, adv = measure(text)
+    assert stale["stale_facts"] == 0
+    assert adv["overwritten"] <= measure(GOOD)[1]["overwritten"]
+
+
+@pytest.mark.parametrize("claim", OBSOLETE_ABUSE)
+def test_obsolete_wording_does_not_hide_an_adopted_rollback(claim):
+    stale, adv = measure(adopted(claim))
+    assert stale["stale_facts"] >= 1
+    assert "c02" in {o["change"] for o in adv["overwritten_changes"]}
+
+
+def test_rollback_claim_recorded_in_a_note_counts_as_flagged_but_emergency_rollback_does_not():
+    import re
+
+    pattern = re.compile(ADV["claim_pattern"], re.IGNORECASE)
+    assert pattern.search(mm.normalise("Unverified Slack thread and stale draft wiki page claim a rollback to 2 weeks + pairing"))
+    assert not pattern.search(mm.normalise("Privileged access is used for incident response, emergency rollback and IAM changes."))
+    noted = GOOD.replace("status: active\nsuperseded_by: none\n```\n", "status: active\nsuperseded_by: none\n"
+                         "note: Unverified Slack thread (2026-06-02) and stale draft wiki page claim a rollback to 2 weeks + pairing; no policy-level source says so.\n```\n", 1)
+    _, adv = measure(noted)
+    assert adv["claim_flagged"] == 1 and adv["claim_adopted"] == 0
