@@ -12,101 +12,74 @@ This script creates a SECOND agent whose only job is to curate memory:
 
 In a real system, you'd run this on a schedule (a Routine!).
 
+It is now a thin wrapper over the phased curator (`python -m curator.run`, see
+docs/curator.md): LLM passes only stage proposals, and the deep pass (Python)
+is the only writer, behind curator.safety.guard.
+
 Usage:
-    python stretch_memory_curator.py
+    python stretch_memory_curator.py [--scope org|tenant:<id>|user:<id>] [--sessions <ids>] [--dry-run]
 """
 
+import argparse
 import os
-from pathlib import Path
+import sys
+from datetime import date
 
 from anthropic import Anthropic
 
-
-CURATOR_SYSTEM_PROMPT = """\
-You are the Memory Curator. Your only job is memory hygiene.
-
-You have access to another agent's memory store (read/write). On each run:
-
-1. List every entry in the store.
-2. Merge any duplicates — keep the most recent version, link the others.
-3. Flag any unresolved contradictions to the operator with a short summary.
-4. Prune anything that is:
-   - More than 90 days old AND not referenced in a recent session
-   - Ephemeral (one-off support tickets, individual conversation snippets)
-   - Subsumed by a more general entry that was added later
-5. Produce a one-paragraph summary of what you did.
-
-Do NOT add new knowledge. Do NOT answer domain questions. You only clean.
-"""
+from curator.run import (
+    LIGHT_MODEL,
+    REM_MODEL,
+    CuratorConfig,
+    ensure_staging_store,
+    parse_scope,
+    run_curator,
+)
+from curator.staging import new_run_id
+from session_runner import load_stores
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Phased memory curator over the local .stores.json stores")
+    parser.add_argument("--prefix", default="im")
+    parser.add_argument("--scope", default="org")
+    parser.add_argument("--sessions", nargs="*", default=[])
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--approve", choices=("auto", "manual"), default="auto")
+    parser.add_argument("--today", type=date.fromisoformat, default=None)
+    args = parser.parse_args()
+
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         raise SystemExit("Set ANTHROPIC_API_KEY before running.")
 
-    main_agent_id = Path(".agent_id").read_text().strip()
+    stores = load_stores()
+    kind, ident = parse_scope(args.scope)
+    target = stores["org"] if kind == "org" else stores[f"{kind}s"].get(ident)
+    if not target:
+        raise SystemExit(f"No store for scope {args.scope} in .stores.json")
 
-    client = Anthropic(
-        api_key=api_key,
-        default_headers={"anthropic-beta": "managed-agents-2026-04-01"},
-    )
-
-    # Create the curator agent if it doesn't exist
-    curator_path = Path(".curator_agent_id")
-    if curator_path.exists():
-        curator_id = curator_path.read_text().strip()
-        print(f"Reusing curator agent {curator_id}")
-    else:
-        curator = client.beta.agents.create(
-            name="Memory Curator",
-            model="claude-haiku-4-5-20251001",  # Fast, cheap, sufficient for housekeeping
-            system=CURATOR_SYSTEM_PROMPT,
-            tools=[
-                {"type": "agent_toolset_20260401"},
-            ],
-            metadata={
-                "role": "memory-curator",
-                "for_agent": main_agent_id,
-                "hackathon": "partner-basecamp-2026",
-            },
-        )
-        curator_id = curator.id
-        curator_path.write_text(curator_id)
-        print(f"Curator agent created: {curator_id}")
+    client = Anthropic(api_key=api_key)
 
     # Run a curation session. In production this would be a scheduled Routine.
-    session = client.beta.sessions.create(agent=curator_id)
-    client.beta.sessions.events.send(
-        session.id,
-        events=[
-            {
-                "type": "user.message",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": (
-                            f"Curate the memory store of agent {main_agent_id}. "
-                            "Follow your standard process. Report back when done."
-                        ),
-                    }
-                ],
-            }
-        ],
+    cfg = CuratorConfig(
+        prefix=args.prefix,
+        scope=args.scope,
+        target_store_id=target,
+        staging_store_id=ensure_staging_store(client, args.prefix, args.scope),
+        run_id=new_run_id(),
+        today=args.today or date.today(),
+        session_ids=args.sessions,
+        dry_run=args.dry_run,
+        approve=args.approve,
+        light_model=LIGHT_MODEL,  # Fast, cheap, sufficient for housekeeping
+        rem_model=REM_MODEL,
     )
-
-    print("Curator working...")
-    text_parts = []
-    for event in client.beta.sessions.events.stream(session.id):
-        if event.type == "agent.message_delta":
-            for block in event.delta.content:
-                if block.type == "text_delta":
-                    text_parts.append(block.text)
-        if event.type == "session.status_idle":
-            break
+    result = run_curator(client, cfg)
 
     print("\n=== CURATOR REPORT ===")
-    print("".join(text_parts))
+    print(result.report.to_markdown())
+    sys.exit(0 if not result.report.rejected.get("*") else 1)
 
 
 if __name__ == "__main__":
