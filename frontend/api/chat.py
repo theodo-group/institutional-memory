@@ -156,7 +156,7 @@ def post_chat(req: Any) -> Iterator[dict[str, Any]]:
                 title=f"ui-chat {tenant or '-'}/{user or '-'}", doc_paths=_doc_paths(selected),
                 today=today if today else date.today(), tenant_id=tenant, user_id=user,
                 budget=sr.budget_param(cents), mount_memq=bool(body.get("memq", True)),
-                verbose=False, on_event=on_event,
+                verbose=False, on_event=on_event, stream_deltas=True,
             )
         except Exception as exc:
             record["stop_reason"] = "error"

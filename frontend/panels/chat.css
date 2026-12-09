@@ -20,3 +20,5 @@
 .chat .over{color:var(--bad);font-weight:700;font-size:11px}
 .chat .chat-pre{white-space:pre-wrap;word-break:break-word;font:12px var(--mono);background:var(--code);padding:8px;border-radius:6px}
 @media(max-width:900px){.chat{grid-template-columns:1fr}}
+.chat .thinking{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px;animation:chat-pulse 1.2s ease-in-out infinite}
+@keyframes chat-pulse{50%{opacity:.35}}

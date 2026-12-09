@@ -16,6 +16,14 @@ async function getJSON(url, opts) {
   return data;
 }
 
+function timingChip(t) {
+  if (!t) return null;
+  const f = (v) => (v == null ? "-" : `${v.toFixed(1)}s`);
+  const first = t.first_token ?? t.first_message;
+  const detail = `uploads ${f(t.uploads)} | session ${f(t.session_created)} | first token ${f(first)} | total ${f(t.total)}`;
+  return h("span", { title: detail, class: "timing" }, icon("history"), ` ${f(t.session_created)} / ${f(first)} / ${f(t.total)}`);
+}
+
 function toolPreview(ev) {
   const i = ev.input || {};
   return i.path || i.file_path || i.command || i.pattern || JSON.stringify(i);
@@ -124,9 +132,30 @@ export function mount(el, ctx) {
     S.tools.clear();
     transcript.replaceChildren(h("div", { class: "msg q" }, body.question));
     let textEl = null;
+    let pulse = null;
+    const bubbles = new Map();
+    const clearPulse = () => { pulse?.remove(); pulse = null; };
+    const bubble = (id) => {
+      let b = bubbles.get(id);
+      if (!b) { b = { el: h("div", { class: "msg" }), parts: [] }; bubbles.set(id, b); clearPulse(); transcript.append(b.el); }
+      return b;
+    };
     const handle = (ev) => {
       if (disposed) return;
-      if (ev.type === "session") {
+      if (ev.type !== "thinking" && ev.type !== "session") clearPulse();
+      if (ev.type === "thinking") {
+        clearPulse();
+        if (ev.state === "start") { pulse = h("div", { class: "thinking" }, icon("sparkle"), "thinking"); transcript.append(pulse); }
+      } else if (ev.type === "text_delta") {
+        const b = bubble(ev.event_id);
+        b.parts[ev.index] = (b.parts[ev.index] || "") + ev.text;
+        b.el.textContent = b.parts.join("");
+      } else if (ev.type === "text" && ev.event_id && bubbles.has(ev.event_id)) {
+        const b = bubbles.get(ev.event_id);
+        b.parts = [];
+        b.el.textContent = (b.el.dataset.full = (b.el.dataset.full || "") + ev.text);
+        textEl = null;
+      } else if (ev.type === "session") {
         const docs = ev.docs.map((d) => h("span", { class: "hint", title: d.cached ? "cache hit" : "uploaded" }, icon(d.cached ? "refresh" : "up"), d.name));
         transcript.append(h("div", { class: "row" }, h("span", { class: "hint", title: ev.session_id }, `session ${ev.session_id.slice(-8)}`),
           ev.memq ? badge("tone:good", "memq") : null, ...docs));
@@ -155,7 +184,7 @@ export function mount(el, ctx) {
         const cost = u.list_cost ? fmtUsd(Number(u.list_cost.amount) / 100) : "-";
         transcript.append(h("div", { class: "strip" }, stopBadge(ev.stop_reason), h("span", {}, icon("coin"), ` ${cost}`),
           h("span", {}, `${u.input_tokens ?? "?"} in / ${u.output_tokens ?? "?"} out`),
-          h("span", {}, icon("write"), ` ${ev.memory_writes}`), ev.errors?.length ? badge("tone:bad", `${ev.errors.length} errors`) : null));
+          h("span", {}, icon("write"), ` ${ev.memory_writes}`), timingChip(ev.timings), ev.errors?.length ? badge("tone:bad", `${ev.errors.length} errors`) : null));
       }
       transcript.scrollTop = transcript.scrollHeight;
     };
