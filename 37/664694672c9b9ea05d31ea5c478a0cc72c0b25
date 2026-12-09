@@ -1,0 +1,34 @@
+prompts.py
+  s_2a913f5c2b0305::t_a50f85abf84cee 168-182,199-204
+tests/test_evals_metrics.py
+  s_2a913f5c2b0305::t_a50f85abf84cee 283-293
+evals/prompt_candidate.py
+  s_2a913f5c2b0305::t_d3796bc63a9d0d 1-10,12,14-16,18-23
+  s_2a913f5c2b0305::t_a44fdc48e57ec8 11,13,17
+evals/rubrics/session1.yaml
+  s_2a913f5c2b0305::t_d82900f2d8477f 11
+evals/memory_metrics.py
+  s_2a913f5c2b0305::t_7d35b75cc78a38 15-17,149,160,168,177-181
+evals/results/20261209T144525Z-control/summary.md
+  s_2a913f5c2b0305::t_18b313326d0155 1-92
+evals/results/20261209T144526Z-candidate/summary.md
+  s_2a913f5c2b0305::t_2a7cbf4a34161e 1-87
+evals/results/PROMPT_CHANGES.md
+  s_2a913f5c2b0305::t_761226edcacf30 1-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "37664694672c9b9ea05d31ea5c478a0cc72c0b25",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
