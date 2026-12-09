@@ -1,74 +1,36 @@
 """
-Relational memory: text tables (JSONL) stored in a memory store, loaded into
-in-memory SQLite using schema.sql. Facts rows map 1:1 to memory_facts.Fact.
+Read-only relational projection of im-facts/1 markdown memory. The .md fact
+blocks stay the single source of truth; load() parses them with memory_facts and
+builds an in-memory SQLite DB (schema.sql). Facts rows map 1:1 to memory_facts.Fact.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+SCHEMA_SQL: str | None = None
 TABLES = ("entities", "sources", "facts", "relationships")
 TABLE_DIR = "/tables"
 NULLS = {"", "none", "null", "open", "-", "n/a"}
 AUTHORITY_RANK = {"policy": 4, "directory": 3, "handbook": 2, "user": 1, "inferred": 0}
 DATE_COLS = {"effective_from", "valid_until", "observed_at", "effective_date", "valid_from"}
 
-FACT_COLUMNS = (
-    "id", "subject", "claim", "source", "authority", "effective_from", "valid_until",
-    "observed_at", "confidence", "status", "superseded_by", "scope", "note",
-    "entity_id", "predicate", "object_value", "object_id", "conflict_with",
-)
 
 PROTOCOL_TEXT = """\
-## Relational memory protocol
+## Querying memory with SQL (read-only)
 
-Memory is a set of JSONL tables under /tables/ in each mounted store (one JSON object per line):
-entities.jsonl, sources.jsonl, facts.jsonl, relationships.jsonl, plus schema.sql and INDEX.md.
-Never hand-edit the JSONL for updates; use sqlite3 so constraints apply.
-
-LOAD (python3 in the container, M = /mnt/memory/<store>):
-  import sqlite3, json, os
-  db = sqlite3.connect(":memory:"); db.executescript(open(M + "/tables/schema.sql").read())
-  db.execute("PRAGMA foreign_keys=OFF")
-  for t in ("entities", "sources", "facts", "relationships"):
-      p = f"{M}/tables/{t}.jsonl"
-      for line in (open(p) if os.path.exists(p) else []):
-          if line.strip():
-              r = json.loads(line)
-              db.execute(f"INSERT INTO {t} ({','.join(r)}) VALUES ({','.join('?'*len(r))})", list(r.values()))
-  db.execute("UPDATE ctx SET as_of=?", (TODAY,))   # TODAY = 'Today's date' from the first user message
-
-QUERY:
-  current value:  SELECT claim, source, effective_from FROM current_facts WHERE subject=? AND scope=?;
-  as of a date:   UPDATE ctx SET as_of='2026-01-15'; then query current_facts again.
-  history:        SELECT * FROM fact_history WHERE subject=?;
-  org chart:      SELECT * FROM current_org_chart;
-  stale:          SELECT id, subject, valid_until FROM stale_facts;
-Answer from current_facts, and mention history when a value changed.
-
-INSERT a new fact: id = '<subject>@<effective_from>'; fill source (a sources.id), authority, effective_from,
-observed_at (= today), status='active', scope ('org' unless told otherwise), confidence.
-Keep valid_until NULL while open. Dates are ISO YYYY-MM-DD; valid_until is exclusive.
-
-SUPERSEDE (never delete): in one transaction
-  1. INSERT the new fact row (status 'active').
-  2. UPDATE facts SET status='superseded', valid_until=<new effective_from>, superseded_by=<new id> WHERE id=<old id>.
-Only supersede when the new source has the same or higher authority rank (policy 4 > directory 3 > handbook 2 >
-user 1 > inferred 0) and a later effective_from. Otherwise keep the old fact active and put the disagreement in note.
-If a newer document is silent on an old rule, supersede it with a fact whose claim starts 'UNCLEAR:' and confidence 'low'.
-Same-authority conflict with no date ordering: keep both active, set conflict_with on each to the other's id.
-Retract a wrong fact: UPDATE facts SET status='retracted', note=<reason>.
-People moves: close the old relationships row (valid_until) and insert a new one; add entities/sources rows first (FK order).
-
-SAVE (always before finishing): run the PRAGMA foreign_key_check and
-  SELECT scope, subject, COUNT(*) FROM facts WHERE status='active' AND conflict_with IS NULL GROUP BY 1,2 HAVING COUNT(*)>1;
-fix any result, then rewrite each /tables/<t>.jsonl from `SELECT * FROM <t> ORDER BY id` (json.dumps of dict rows,
-NULLs as null, one per line) and refresh INDEX.md (row counts, then a table of current facts: subject | claim | source).
+Memory is still the ```fact blocks in the .md files; edit those, never the database. To query or check them with SQL:
+  python3 /mnt/memory/<org-store>/tools/memq.py "SELECT claim, source FROM facts_as_of WHERE subject='people.role.head-of-engineering'" --as-of YYYY-MM-DD
+  python3 .../memq.py --check --as-of YYYY-MM-DD      # parse errors, conflicting/expired active facts, dangling supersession
+Tables: facts (same columns as the fact block keys, plus path, line), entities, sources, relationships.
+Views: facts_as_of (true on --as-of), fact_history, current_org_chart, stale_facts. Use --as-of = today's date.
+Run --check after writing facts and fix every error before finishing.
 """
 
 
@@ -86,10 +48,15 @@ def _norm(col: str, value):
     return value
 
 
+class Conn(sqlite3.Connection):
+    parse_errors: list = []
+    duplicate_ids: list = []
+
+
 def connect(as_of: date | str | None = None, enforce: bool = True) -> sqlite3.Connection:
-    conn = sqlite3.connect(":memory:")
+    conn = sqlite3.connect(":memory:", factory=Conn)
     conn.row_factory = sqlite3.Row
-    conn.executescript(SCHEMA_PATH.read_text())
+    conn.executescript(SCHEMA_SQL or SCHEMA_PATH.read_text())
     if not enforce:
         conn.execute("DROP INDEX IF EXISTS uq_facts_active_subject")
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -100,32 +67,6 @@ def connect(as_of: date | str | None = None, enforce: bool = True) -> sqlite3.Co
 
 def set_as_of(conn: sqlite3.Connection, as_of: date | str) -> None:
     conn.execute("UPDATE ctx SET as_of = ?", (str(as_of),))
-
-
-def parse_jsonl(text: str) -> list[dict]:
-    rows = []
-    for n, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError as e:
-            raise ValueError(f"line {n}: {e}") from e
-    return rows
-
-
-def load_store(files: dict[str, str], as_of: date | str | None = None, enforce: bool = False) -> sqlite3.Connection:
-    conn = connect(as_of or date.today(), enforce=enforce)
-    for table in TABLES:
-        text = files.get(f"{TABLE_DIR}/{table}.jsonl")
-        if not text:
-            continue
-        for row in parse_jsonl(text):
-            row = {k: _norm(k, v) for k, v in row.items()}
-            cols = ",".join(row)
-            conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({','.join('?' * len(row))})", list(row.values()))
-    conn.commit()
-    return conn
 
 
 def insert_rows(conn: sqlite3.Connection, table: str, rows: list[dict]) -> None:
@@ -208,20 +149,105 @@ def integrity_report(conn: sqlite3.Connection, as_of: date | str) -> list[Issue]
     return issues
 
 
-def facts_from_store(files: dict[str, str]):
+KIND_BY_PREFIX = {"pol": "policy", "proc": "process", "svc": "service", "cust": "customer", "gap": "gap"}
+CONFLICT_RE = re.compile(r"CONFLICT with ([^\s,;]+)")
+
+
+def derive_entity(subject: str) -> tuple[str, str | None]:
+    parts = subject.split(".")
+    prefix = parts[0]
+    if prefix == "people" and len(parts) >= 3 and parts[1] == "role":
+        return f"role:{'.'.join(parts[2:])}", "holder"
+    if prefix == "people" and len(parts) >= 3:
+        return f"person:{parts[1]}", "-".join(parts[2:])
+    kind = KIND_BY_PREFIX.get(prefix, prefix)
+    if len(parts) >= 2:
+        return f"{kind}:{parts[1]}", "-".join(parts[2:]) or None
+    return f"{kind}:{prefix}", None
+
+
+def _name(slug: str) -> str:
+    return slug.replace("-", " ").replace(".", " ").title()
+
+
+def derive(conn: sqlite3.Connection) -> None:
+    """Fill sources, entities and relationships from the facts table. Idempotent."""
+    conn.execute("DELETE FROM relationships")
+    rows = conn.execute("SELECT * FROM facts").fetchall()
+    sources: dict[str, tuple[str, str]] = {}
+    for r in rows:
+        if r["source"]:
+            cur = sources.get(r["source"])
+            ef = r["effective_from"] or ""
+            if cur is None or (ef and ef < cur[1]):
+                sources[r["source"]] = (r["authority"] or "inferred", ef or None)
+    for sid, (auth, eff) in sources.items():
+        conn.execute("INSERT OR REPLACE INTO sources (id, doc, authority, authority_rank, effective_date) VALUES (?,?,?,?,?)",
+                     (sid, sid.split("#")[0], auth, AUTHORITY_RANK.get(auth, 0), eff))
+    for r in rows:
+        ent, pred = (r["entity"], r["predicate"]) if r["entity"] else derive_entity(r["subject"])
+        conn.execute("UPDATE facts SET entity=?, predicate=COALESCE(predicate, ?) WHERE id=?", (ent, pred, r["id"]))
+        for ref in (ent, r["object_ref"]):
+            if ref:
+                kind, _, slug = ref.partition(":")
+                conn.execute("INSERT OR IGNORE INTO entities (id, kind, name) VALUES (?,?,?)", (ref, kind, _name(slug)))
+        m = CONFLICT_RE.search(r["note"] or "")
+        if m:
+            conn.execute("UPDATE facts SET conflict_with=? WHERE id=?", (m.group(1), r["id"]))
+        if r["predicate"] == "holds-role" and r["entity"] and r["object_ref"] and r["effective_from"]:
+            conn.execute(
+                "INSERT INTO relationships (id, person_id, role_id, team_id, valid_from, valid_until, source, status, note) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                ("rel:" + r["id"], r["entity"], r["object_ref"], None, r["effective_from"], r["valid_until"],
+                 r["source"], r["status"], r["note"]))
+    conn.commit()
+
+
+def _iso(d):
+    return d.isoformat() if d else None
+
+
+def load(files: dict[str, str], as_of: date | str | None = None) -> sqlite3.Connection:
+    """Read-only projection of im-facts/1 markdown fact blocks. Parse errors land in conn.parse_errors."""
     import memory_facts
 
-    conn = load_store(files)
-    out = []
-    for r in conn.execute("SELECT * FROM facts ORDER BY id"):
+    facts, errors = memory_facts.parse_store(files)
+    conn = connect(as_of or date.today(), enforce=False)
+    seen: dict[str, int] = {}
+    for f in facts:
+        fid = f.id
+        if fid in seen:
+            seen[fid] += 1
+            conn.duplicate_ids = [*conn.duplicate_ids, fid]
+            fid = f"{fid}#dup{seen[fid]}"
+        else:
+            seen[fid] = 0
+        conn.execute(
+            "INSERT INTO facts (id, subject, claim, source, authority, effective_from, valid_until, observed_at, confidence,"
+            " status, superseded_by, scope, note, entity, predicate, object_ref, path, line) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (fid, f.subject, f.claim, f.source, f.authority, _iso(f.effective_from), _iso(f.valid_until), _iso(f.observed_at),
+             f.confidence, f.status, f.superseded_by, f.scope, f.note, f.entity, f.predicate, f.object_ref, f.path, f.line),
+        )
+    derive(conn)
+    conn.parse_errors = errors
+    return conn
+
+
+def to_md_store(conn: sqlite3.Connection) -> dict[str, str]:
+    """Render facts rows as im-facts/1 markdown (one file per subject prefix), for tests and demos."""
+    import memory_facts
+
+    files: dict[str, list[str]] = {}
+    for r in conn.execute("SELECT * FROM facts ORDER BY subject, effective_from"):
         d = lambda v: date.fromisoformat(v) if v else None
-        out.append(memory_facts.Fact(
+        fact = memory_facts.Fact(
             id=r["id"], subject=r["subject"], claim=r["claim"], source=r["source"], authority=r["authority"],
             effective_from=d(r["effective_from"]), valid_until=d(r["valid_until"]), observed_at=d(r["observed_at"]),
             confidence=r["confidence"], status=r["status"], superseded_by=r["superseded_by"], scope=r["scope"],
-            path=f"{TABLE_DIR}/facts.jsonl", note=r["note"],
-        ))
-    return out
+            path="", note=r["note"], entity=r["entity"], predicate=r["predicate"], object_ref=r["object_ref"],
+        )
+        files.setdefault(f"/{r['subject'].split('.')[0]}.md", []).append(memory_facts.render_fact(fact))
+    return {p: f"# {p[1:-3]}\n\n" + "\n".join(blocks) for p, blocks in files.items()}
 
 
 def render_index(conn: sqlite3.Connection, as_of: date | str) -> str:
@@ -245,7 +271,7 @@ def export_jsonl(conn: sqlite3.Connection, as_of: date | str | None = None) -> d
     for t in TABLES:
         rows = conn.execute(f"SELECT * FROM {t} ORDER BY id").fetchall()
         files[f"{TABLE_DIR}/{t}.jsonl"] = "".join(json.dumps(dict(r), ensure_ascii=False) + "\n" for r in rows)
-    files[f"{TABLE_DIR}/schema.sql"] = SCHEMA_PATH.read_text()
+    files[f"{TABLE_DIR}/schema.sql"] = SCHEMA_SQL or SCHEMA_PATH.read_text()
     as_of = as_of or conn.execute("SELECT as_of FROM ctx").fetchone()[0]
     files["/INDEX.md"] = render_index(conn, as_of)
     return files

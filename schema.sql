@@ -8,7 +8,7 @@ INSERT OR IGNORE INTO ctx (id, as_of) VALUES (1, date('now'));
 
 CREATE TABLE IF NOT EXISTS entities (
   id    TEXT PRIMARY KEY,
-  kind  TEXT NOT NULL CHECK (kind IN ('person','team','role','policy','service','tenant','customer','process')),
+  kind  TEXT NOT NULL,
   name  TEXT NOT NULL,
   attrs TEXT
 );
@@ -35,10 +35,11 @@ CREATE TABLE IF NOT EXISTS facts (
   superseded_by TEXT REFERENCES facts(id) DEFERRABLE INITIALLY DEFERRED,
   scope         TEXT NOT NULL DEFAULT 'org',
   note          TEXT,
-  entity_id     TEXT REFERENCES entities(id),
+  entity        TEXT REFERENCES entities(id),
   predicate     TEXT,
-  object_value  TEXT,
-  object_id     TEXT REFERENCES entities(id),
+  object_ref    TEXT REFERENCES entities(id),
+  path          TEXT,
+  line          INTEGER,
   conflict_with TEXT REFERENCES facts(id) DEFERRABLE INITIALLY DEFERRED,
   CHECK (superseded_by IS NULL OR superseded_by <> id),
   CHECK (valid_until IS NULL OR effective_from IS NULL OR valid_until > effective_from)
@@ -88,3 +89,5 @@ ORDER BY t.name, r.name, p.name;
 CREATE VIEW IF NOT EXISTS stale_facts AS
 SELECT f.* FROM facts f, ctx
 WHERE f.status = 'active' AND f.valid_until IS NOT NULL AND f.valid_until <= ctx.as_of;
+
+CREATE VIEW IF NOT EXISTS facts_as_of AS SELECT * FROM current_facts;

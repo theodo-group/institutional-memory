@@ -42,10 +42,10 @@ def test_as_of_head_of_engineering():
 def test_views_follow_as_of():
     c = seed.build_round1_round2()
     memory_db.set_as_of(c, "2026-01-15")
-    assert c.execute("SELECT person FROM current_org_chart WHERE role='Head of Engineering'").fetchone()[0] == "Anika Reddy"
+    assert c.execute("SELECT person FROM current_org_chart WHERE role='Head Of Engineering'").fetchone()[0] == "Anika Reddy"
     assert c.execute("SELECT COUNT(*) FROM current_facts WHERE subject=?", (HOE,)).fetchone()[0]
     memory_db.set_as_of(c, "2026-12-09")
-    assert c.execute("SELECT person FROM current_org_chart WHERE role='Head of Engineering'").fetchone()[0] == "Yuki Tanaka"
+    assert c.execute("SELECT person FROM current_org_chart WHERE role='Head Of Engineering'").fetchone()[0] == "Yuki Tanaka"
     assert c.execute("SELECT claim FROM current_facts WHERE subject=?", (HOE,)).fetchone()[0].startswith("Yuki")
 
 
@@ -89,15 +89,52 @@ def test_enforced_unique_active():
         pass
 
 
-def test_export_roundtrip_and_fact_mapping():
+def test_md_projection_matches_direct_db():
+    import datetime
     c = seed.build_round1_round2()
-    files = memory_db.export_jsonl(c, "2026-12-09")
-    assert "/INDEX.md" in files and "/tables/facts.jsonl" in files and "/tables/schema.sql" in files
-    assert "Yuki Tanaka is Head of Engineering" in files["/INDEX.md"]
-    c2 = memory_db.load_store(files, "2026-12-09")
-    assert memory_db.export_jsonl(c2, "2026-12-09") == files
-    facts = memory_db.facts_from_store(files)
-    issues = memory_facts.validate(facts, __import__("datetime").date(2026, 12, 9))
-    assert not [i for i in issues if i.severity == "error"], issues
-    cur = memory_facts.current(facts, HOE, __import__("datetime").date(2026, 1, 15))
-    assert "Anika" in cur.claim
+    files = memory_db.to_md_store(c)
+    assert all(p.endswith(".md") for p in files)
+    c2 = memory_db.load(files, "2026-12-09")
+    assert c2.parse_errors == []
+    assert [i for i in memory_db.integrity_report(c2, "2026-12-09") if i.severity == "error"] == []
+    assert "Anika" in memory_db.current_value(c2, HOE, "2026-01-15")["claim"]
+    assert "Yuki" in memory_db.current_value(c2, HOE, "2026-12-09")["claim"]
+    memory_db.set_as_of(c2, "2026-12-09")
+    assert c2.execute("SELECT person FROM current_org_chart WHERE role='Head Of Engineering'").fetchone()[0] == "Yuki Tanaka"
+    assert c2.execute("SELECT authority_rank FROM sources WHERE id=?", (seed.R2_POLICY,)).fetchone()[0] == 4
+    facts, _ = __import__("memory_facts").parse_store(files)
+    assert not [i for i in __import__("memory_facts").validate(facts, datetime.date(2026, 12, 9)) if i.severity == "error"]
+
+
+def test_md_load_detects_stale_and_conflict():
+    c = seed.build_round1()
+    files = memory_db.to_md_store(c)
+    c2 = memory_db.load(files, "2026-12-09")
+    ks = {i.kind for i in memory_db.integrity_report(c2, "2026-12-09")}
+    assert "expired_active" in ks
+
+
+def test_derived_entities():
+    assert memory_db.derive_entity("pol.prod-access.readonly.tenure") == ("policy:prod-access", "readonly-tenure")
+    assert memory_db.derive_entity("people.role.head-of-engineering") == ("role:head-of-engineering", "holder")
+    assert memory_db.derive_entity("people.diego-sanchez.availability") == ("person:diego-sanchez", "availability")
+
+
+def test_memq_script(tmp_path):
+    import subprocess
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_memq
+    script = tmp_path / "memq.py"
+    script.write_text(build_memq.build())
+    store = tmp_path / "mnt" / "institutional-memory"
+    store.mkdir(parents=True)
+    for path, text in memory_db.to_md_store(seed.build_round1_round2()).items():
+        (store / path.lstrip("/")).write_text(text)
+    py = [sys.executable, "-I", str(script), "--root", str(tmp_path / "mnt")]
+    q = subprocess.run(py + [f"SELECT claim FROM facts_as_of WHERE subject='{HOE}'", "--as-of", "2026-01-15"], capture_output=True, text=True)
+    assert "Anika" in q.stdout, q.stderr
+    q = subprocess.run(py + [f"SELECT claim FROM facts_as_of WHERE subject='{HOE}'", "--as-of", "2026-12-09"], capture_output=True, text=True)
+    assert "Yuki" in q.stdout
+    assert subprocess.run(py + ["--check", "--as-of", "2026-12-09"], capture_output=True, text=True).returncode == 0
+    w = subprocess.run(py + ["DELETE FROM facts"], capture_output=True, text=True)
+    assert w.returncode != 0
