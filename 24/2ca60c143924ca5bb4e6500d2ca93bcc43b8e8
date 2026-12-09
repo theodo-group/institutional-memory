@@ -1,0 +1,21 @@
+curator/safety.py
+  s_2a913f5c2b0305::t_89459ba16e96da 181-186
+tests/test_curator_safety.py
+  s_2a913f5c2b0305::t_89459ba16e96da 187-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "242ca60c143924ca5bb4e6500d2ca93bcc43b8e8",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
