@@ -1,0 +1,21 @@
+tools/memq.py
+  s_2a913f5c2b0305::t_acffa64f0740fe 12
+tests/test_memory_db.py
+  s_2a913f5c2b0305::t_eae7bde6c3769f 190-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6f0026d8e5748bfb664edcda220c32577dff5c2a",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
