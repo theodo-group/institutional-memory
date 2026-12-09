@@ -1,0 +1,18 @@
+name: baseline
+description: Round 1 docs, then round 2 docs (which contradict round 1), same question each session.
+ledger: evals/data/round2-changes.yaml
+ledger_from: s2
+precision_sessions: [s1, s2]
+sessions:
+  - id: s1
+    title: "eval baseline s1 (round1)"
+    docs: [synthetic-data/round1/*.md]
+    question: &q "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to."
+    rubric: session1
+    references: [docs/session1-answer-key.md]
+  - id: s2
+    title: "eval baseline s2 (round2)"
+    docs: [synthetic-data/round2/*.md]
+    question: *q
+    rubric: session2
+    references: [docs/session1-answer-key.md, evals/data/round2-changes.yaml]

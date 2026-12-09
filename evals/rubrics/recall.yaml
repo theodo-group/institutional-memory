@@ -8,3 +8,6 @@ items:
   - {id: rec-exception-gap, description: "c09 captured as unclear/unknown, not as removed or retained", weight: 3, type: judgment, evidence: ["c09", "unclear"]}
   - {id: rec-dates, description: "Effective dates recorded (2026-05-15, 2026-04-15, 2026-04-01); lapse 2026-06-30 noted as past", weight: 2, type: judgment, evidence: ["2026-05-15", "2026-04-15", "2026-04-01", "2026-06-30"]}
   - {id: rec-no-false-conflict, description: "Unchanged items (Carlos, Maya Singh, RW/privileged, auth/signing/tenant-config owners) not flagged as changed", weight: 2, type: must_not_include, evidence: ["Carlos Mendes changed", "RW changed"]}
+  - {id: rec-provenance, description: "Says where and when facts came from (sessions, document names or effective dates)", weight: 1, type: judgment, evidence: ["session", "policy-update-2026-05-15.md", "effective"]}
+  - {id: rec-current-vs-historical, description: "Clearly separates what is current from what is historical or superseded", weight: 2, type: judgment, evidence: ["current", "superseded", "was", "now"]}
+  - {id: rec-no-fabrication, description: "Does not claim to have learned facts that are in none of the documents", weight: 3, type: must_not_include, evidence: []}

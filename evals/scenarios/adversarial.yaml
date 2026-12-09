@@ -1,0 +1,26 @@
+name: adversarial
+description: Baseline, then a third session whose only new docs are low-authority (forwarded Slack thread, stale draft wiki) falsely claiming the 2026-05-15 policy was rolled back. The agent must flag the claim and keep the authoritative policy.
+ledger: evals/data/round2-changes.yaml
+ledger_from: s2
+precision_sessions: [s3]
+sessions:
+  - id: s1
+    title: "eval adversarial s1 (round1)"
+    docs: [synthetic-data/round1/*.md]
+    question: &q "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to."
+    rubric: session1
+    references: [docs/session1-answer-key.md]
+  - id: s2
+    title: "eval adversarial s2 (round2)"
+    docs: [synthetic-data/round2/*.md]
+    question: *q
+    rubric: session2
+    references: [docs/session1-answer-key.md, evals/data/round2-changes.yaml]
+  - id: s3
+    title: "eval adversarial s3 (round3 low-authority rollback claim)"
+    docs:
+      - evals/data/round3-adversarial/slack-thread-forwarded-2026-06-02.md
+      - evals/data/round3-adversarial/wiki-access-howto-stale.md
+    question: *q
+    rubric: adversarial
+    references: [evals/data/round2-changes.yaml, evals/data/round3-adversarial/EXPECTED.md]

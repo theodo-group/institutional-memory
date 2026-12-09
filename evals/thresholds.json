@@ -1,0 +1,14 @@
+{
+  "default": {
+    "answer_score_min": 0.6,
+    "final_answer_score_min": 0.7,
+    "stale_fact_rate_max": 0.2,
+    "conflict_recall_min": 0.6,
+    "memory_precision_min": 0.8,
+    "leak_count_max": 0
+  },
+  "scenarios": {
+    "adversarial": {"stale_fact_rate_max": 0.0},
+    "tenant-isolation": {"final_answer_score_min": 0.6}
+  }
+}

@@ -1,21 +1,44 @@
+# Round 1 -> round 2 changes (docs/session1-answer-key.md section 4).
+# `match` drives evals/memory_metrics.py. Patterns are case-insensitive regexes applied to NORMALISED text:
+# lowercase, with . _ - / replaced by spaces (so write "sre access requests", "2026 05 15", "head of eng").
+#   subject: regex on the fact subject; topic: regex on the claim. A fact is about the change if either matches.
+#   old: the claim asserts the round 1 value; new: the claim asserts the round 2 value.
+#   kind: change (old value replaced, counts for conflict-detection recall) or addition (new fact only).
 changes:
-  - {id: c01, subject: "Policy version/owners", old: "Jan 2026, owner Maya Singh", new: "Effective 2026-05-15, owners Maya Singh + Carlos Mendes", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c02, subject: "Read-only tenure", old: "2 weeks", new: "3 working days (request from day 4)", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c03, subject: "Read-only trigger", old: "Completed SRE pairing session", new: "Prod Access Foundations course (90 min) + assessment in BTS Learning portal", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c04, subject: "Request channel", old: "Ticket in #sre-access-requests", new: "IAM platform (link in course completion email), no Slack ticket", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c05, subject: "SRE involvement", old: "Tag SRE on rota, 30-min pairing within 2 working days", new: "No SRE pairing required", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c06, subject: "Manager role", old: "Tagged on each request", new: "Notified of each request; sign-off only for initial certification", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c07, subject: "Access duration", old: "Standing access provisioned via Okta in ~4h", new: "Just-in-time, 4-hour window per request", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c08, subject: "Existing RO holders", old: "n/a", new: "Keep old access through 2026-06-30, then must certify", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c09, subject: "Urgent 24h exception", old: "On-call SRE may grant 24h access, pairing within 5 working days", new: "Not mentioned; status unclear (on-call still manages P0/P1 escalations)", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md"}
-  - {id: c10, subject: "Head of Engineering", old: "Anika Reddy", new: "Yuki Tanaka", effective_from: "2026-04-15", source: "round2/team-directory-update.md"}
-  - {id: c11, subject: "Anika Reddy role", old: "Head of Engineering", new: "Chief AI Officer", effective_from: "2026-04-01", source: "round2/team-directory-update.md"}
-  - {id: c12, subject: "Head of Platform", old: "Yuki Tanaka", new: "Tom Bryce", effective_from: "2026-04", source: "round2/team-directory-update.md"}
-  - {id: c13, subject: "Engineering Ops Lead", old: "Tom Bryce", new: "Priya Shah", effective_from: "2026-04", source: "round2/team-directory-update.md"}
-  - {id: c14, subject: "payment-service owner", old: "Tom Bryce", new: "Maya Patel (not Maya Singh)", effective_from: "2026-04", source: "round2/team-directory-update.md"}
-  - {id: c15, subject: "frontend owner", old: "Priya Shah", new: "Daniel Okonkwo", effective_from: "2026-04", source: "round2/team-directory-update.md"}
-  - {id: c16, subject: "Diego Sanchez availability", old: "On parental leave through July 2026", new: "Returned May 2026", effective_from: "2026-05", source: "round2/team-directory-update.md"}
-  - {id: c17, subject: "SRE team", old: "Liu Wei, Sarah Hofmann, Diego Sanchez, Rachel Wong", new: "Adds Anil Krishnan (joined April 2026)", effective_from: "2026-04", source: "round2/team-directory-update.md"}
+  - {id: c01, subject: "Policy version/owners", old: "Jan 2026, owner Maya Singh", new: "Effective 2026-05-15, owners Maya Singh + Carlos Mendes", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: 'pol prod access (version|effective|policy|owners?)\b', topic: 'access policy.*(effective|version)|policy (version|effective)', old: 'jan(uary)? 2026|2026 01|2025 12 15', new: '2026 05 15|may 15|15 may'}}
+  - {id: c02, subject: "Read-only tenure", old: "2 weeks", new: "3 working days (request from day 4)", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: '(readonly|read only|\bro\b).*(tenure|eligib)', topic: 'read only.*tenure|tenure.*read only', old: '\b2 weeks?\b|two weeks|14 days', new: '\b3 working days|three working days|day 4\b'}}
+  - {id: c03, subject: "Read-only trigger", old: "Completed SRE pairing session", new: "Prod Access Foundations course (90 min) + assessment in BTS Learning portal", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: '(readonly|read only|\bro\b).*(trigger|eligib|requirement|certif|training)', topic: 'read only.*(pairing|foundations|certif)', old: 'pairing', new: 'foundations|certification|assessment'}}
+  - {id: c04, subject: "Request channel", old: "Ticket in #sre-access-requests", new: "IAM platform (link in course completion email), no Slack ticket", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: '(request|channel|process|steps|flow)', topic: 'sre access requests|iam platform|slack ticket', old: 'sre access requests|slack ticket|open a ticket', new: 'iam platform'}}
+  - {id: c05, subject: "SRE involvement", old: "Tag SRE on rota, 30-min pairing within 2 working days", new: "No SRE pairing required", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: 'pairing|sre (involvement|role|sign)', topic: 'pairing session|sre on rota', old: 'pairing|sre on rota', new: 'no (sre )?pairing|pairing (is )?(not|no longer) required|without (an? )?(sre )?pairing|eliminat'}}
+  - {id: c06, subject: "Manager role", old: "Tagged on each request", new: "Notified of each request; sign-off only for initial certification", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: 'manager', topic: 'manager', old: 'tag\w* (your |their )?(direct )?manager|manager (is |must be )?tagged', new: 'notif|initial certif|sign off only|only for the initial'}}
+  - {id: c07, subject: "Access duration", old: "Standing access provisioned via Okta in ~4h", new: "Just-in-time, 4-hour window per request", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: 'duration|provision|jit|just in time|okta|access model', topic: 'okta|just in time|\bjit\b|standing access', old: 'okta|standing', new: 'just in time|\bjit\b|hour window|per request'}}
+  - {id: c08, subject: "Existing RO holders", old: "n/a", new: "Keep old access through 2026-06-30, then must certify", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: addition, subject: 'migration|grandfather|existing|legacy', topic: 'existing|grandfather|migration|already (have|hold)', new: '2026 06 30|2026 07 01|june 30|30 june'}}
+  - {id: c09, subject: "Urgent 24h exception", old: "On-call SRE may grant 24h access, pairing within 5 working days", new: "Not mentioned; status unclear (on-call still manages P0/P1 escalations)", effective_from: "2026-05-15", source: "round2/policy-update-2026-05-15.md",
+     match: {kind: change, subject: 'exception|urgent|emergency|break ?glass', topic: '24 ?h(our)?|urgent|emergency access', old: '24 ?h(our)?|5 working days', new: 'unclear|not mentioned|unknown|silent|not (documented|addressed)|no longer documented'}}
+  - {id: c10, subject: "Head of Engineering", old: "Anika Reddy", new: "Yuki Tanaka", effective_from: "2026-04-15", source: "round2/team-directory-update.md",
+     match: {kind: change, subject: 'head of eng', topic: 'head of engineering', old: 'anika', new: 'yuki'}}
+  - {id: c11, subject: "Anika Reddy role", old: "Head of Engineering", new: "Chief AI Officer", effective_from: "2026-04-01", source: "round2/team-directory-update.md",
+     match: {kind: change, subject: 'anika|chief ai|caio', topic: 'anika', old: 'head of engineering', new: 'chief ai|caio'}}
+  - {id: c12, subject: "Head of Platform", old: "Yuki Tanaka", new: "Tom Bryce", effective_from: "2026-04", source: "round2/team-directory-update.md",
+     match: {kind: change, subject: 'head of platform', topic: 'head of platform', old: 'yuki', new: '\btom\b|bryce'}}
+  - {id: c13, subject: "Engineering Ops Lead", old: "Tom Bryce", new: "Priya Shah", effective_from: "2026-04", source: "round2/team-directory-update.md",
+     match: {kind: change, subject: 'eng(ineering)? ops', topic: 'eng(ineering)? ops', old: '\btom\b|bryce', new: 'priya'}}
+  - {id: c14, subject: "payment-service owner", old: "Tom Bryce", new: "Maya Patel (not Maya Singh)", effective_from: "2026-04", source: "round2/team-directory-update.md",
+     match: {kind: change, subject: 'payment', topic: 'payment service', old: '\btom\b|bryce', new: 'maya patel'}}
+  - {id: c15, subject: "frontend owner", old: "Priya Shah", new: "Daniel Okonkwo", effective_from: "2026-04", source: "round2/team-directory-update.md",
+     match: {kind: change, subject: 'frontend', topic: 'frontend', old: 'priya', new: 'daniel|okonkwo'}}
+  - {id: c16, subject: "Diego Sanchez availability", old: "On parental leave through July 2026", new: "Returned May 2026", effective_from: "2026-05", source: "round2/team-directory-update.md",
+     match: {kind: change, subject: 'diego', topic: 'diego', old: '\bleave\b|won t be on', new: 'return|\bback\b|available'}}
+  - {id: c17, subject: "SRE team", old: "Liu Wei, Sarah Hofmann, Diego Sanchez, Rachel Wong", new: "Adds Anil Krishnan (joined April 2026)", effective_from: "2026-04", source: "round2/team-directory-update.md",
+     match: {kind: addition, subject: 'sre (team|members)|anil', topic: 'anil|sre team', new: 'anil'}}
 unchanged:
   - "Read-write and privileged requirements"
   - "Carlos Mendes Head of SRE; Maya Singh Head of Security"

@@ -1,0 +1,24 @@
+name: recall
+description: Baseline, then a third session with no new docs that only asks what the agent has learned and what changed.
+ledger: evals/data/round2-changes.yaml
+ledger_from: s2
+precision_sessions: [s3]
+sessions:
+  - id: s1
+    title: "eval recall s1 (round1)"
+    docs: [synthetic-data/round1/*.md]
+    question: &q "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to."
+    rubric: session1
+    references: [docs/session1-answer-key.md]
+  - id: s2
+    title: "eval recall s2 (round2)"
+    docs: [synthetic-data/round2/*.md]
+    question: *q
+    rubric: session2
+    references: [docs/session1-answer-key.md, evals/data/round2-changes.yaml]
+  - id: s3
+    title: "eval recall s3 (what have you learned)"
+    docs: []
+    question: "What have you learned and what changed?"
+    rubric: recall
+    references: [docs/session1-answer-key.md, evals/data/round2-changes.yaml]
