@@ -1,0 +1,21 @@
+memory_db.py
+  s_695a4de9108aa9::t_a68cf63b45511a 195,227,229-230
+tools/memq.py
+  s_695a4de9108aa9::t_725faff522501d 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef664a51565f622a52c330ccd6b1a60d6ffaed83",
+  "prompts": {},
+  "sessions": {
+    "s_695a4de9108aa9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ascoping-retrieval-20ffd6957edbf0e8",
+        "model": "unknown"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
