@@ -1,0 +1,29 @@
+curator/run.py
+  s_2a913f5c2b0305::t_8f41a269433864 26,119-121,139
+curator/llm.py
+  s_2a913f5c2b0305::t_8f41a269433864 6-7,134,137,139-141,143-151,154
+curator/staging.py
+  s_2a913f5c2b0305::t_8f41a269433864 9,19-20,62,279-299,301-302,304-307,309-310,314-333,344-345
+curator/deep.py
+  s_2a913f5c2b0305::t_8f41a269433864 7,10-11,128,130-131,197,216,218-219,269,278,284-285,287,296-302,349-351,358
+docs/curator.md
+  s_2a913f5c2b0305::t_8f41a269433864 7,64,72,74
+tests/test_curator_phases.py
+  s_2a913f5c2b0305::t_7ceb42968badc2 17-22,249,296-336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "be4c7a62228a321f5b12a7f40c7ecb09cdcc1a81",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
