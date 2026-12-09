@@ -1,0 +1,33 @@
+evals/thresholds.json
+  s_2a913f5c2b0305::t_f41eddace3ace5 1-14
+evals/rubrics/recall.yaml
+  s_2a913f5c2b0305::t_f41eddace3ace5 11-13
+evals/scenarios/baseline.yaml
+  s_2a913f5c2b0305::t_f41eddace3ace5 1-18
+evals/scenarios/tenant-isolation.yaml
+  s_2a913f5c2b0305::t_f41eddace3ace5 1-27
+evals/scenarios/adversarial.yaml
+  s_2a913f5c2b0305::t_f41eddace3ace5 1-26
+evals/scenarios/recall.yaml
+  s_2a913f5c2b0305::t_f41eddace3ace5 1-24
+evals/data/round2-changes.yaml
+  s_2a913f5c2b0305::t_412906e02ec5a0 1-6,8-41
+evals/results/.gitignore
+  s_2a913f5c2b0305::t_391cbd6b35046d 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2e482d6195f6de926f10b6aab8cdb0b0015a2877",
+  "prompts": {},
+  "sessions": {
+    "s_2a913f5c2b0305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a57d81f-707f-43bc-bbc3-dee26330420c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
