@@ -5,7 +5,6 @@ import math
 import os
 import re
 import sqlite3
-from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -15,17 +14,7 @@ SCHEMA = ROOT / "schema_usage.sql"
 CONFIG = Path(__file__).with_name("usage_config.json")
 DEFAULT_DB = ".memory_usage.sqlite"
 
-try:
-    from curator.staging import Proposal
-except Exception:
-    @dataclass
-    class Proposal:
-        op: str
-        fact_id: str | None = None
-        subject: str | None = None
-        reason: str = ""
-        evidence: dict[str, Any] = field(default_factory=dict)
-        source: str = "usage"
+from curator.staging import Proposal
 
 _SLUG = re.compile(r"[a-z0-9][a-z0-9._-]*[a-z0-9]")
 _MEM = "/mnt/memory"
