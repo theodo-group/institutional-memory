@@ -4,7 +4,7 @@ import argparse
 import os
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import Any, Callable
 
 from curator.staging import ApplyReport, MemoryStoreIO, Proposal, new_run_id, staging_store_name
 
@@ -81,8 +81,12 @@ def ensure_staging_store(client: Any, prefix: str, scope: str) -> str:
     return store.id
 
 
-def run_curator(client: Any, cfg: CuratorConfig) -> CuratorResult:
+def run_curator(client: Any, cfg: CuratorConfig, on_phase: Callable[[str, str, dict[str, Any]], None] | None = None) -> CuratorResult:
     from curator import deep, light, rem
+
+    def emit(phase: str, state: str, **info: Any) -> None:
+        if on_phase:
+            on_phase(phase, state, info)
 
     target_io = MemoryStoreIO(client, cfg.target_store_id)
     staging_io = MemoryStoreIO(client, cfg.staging_store_id)
@@ -90,17 +94,23 @@ def run_curator(client: Any, cfg: CuratorConfig) -> CuratorResult:
 
     cfg.log(f"[curator] run {cfg.run_id} scope={cfg.scope} target={cfg.target_store_id} staging={cfg.staging_store_id}")
     cfg.log("[curator] LIGHT: dedupe + candidate extraction (target mounted read_only)")
+    emit("light", "running")
     light_out = light.run(client, cfg, target_io, staging_io)
+    emit("light", "done", proposals=light_out["proposals"])
     sessions.update(light_out.get("sessions", {}))
     cfg.log(f"[curator]   staged {len(light_out['proposals'])} light proposal(s)")
 
     cfg.log("[curator] REM: per-entity theme summaries (target mounted read_only)")
+    emit("rem", "running")
     rem_out = rem.run(client, cfg, target_io, staging_io)
+    emit("rem", "done", proposals=rem_out["proposals"])
     sessions.update(rem_out.get("sessions", {}))
     cfg.log(f"[curator]   staged {len(rem_out['proposals'])} rem proposal(s)")
 
     cfg.log("[curator] DEEP: guard + apply accepted proposals (Python is the only writer)")
+    emit("deep", "running")
     proposals, report = deep.run(client, cfg, target_io, staging_io)
+    emit("deep", "done", proposals=proposals, report=report)
     cfg.log(report.to_markdown())
     return CuratorResult(run_id=cfg.run_id, proposals=proposals, report=report, sessions=sessions)
 

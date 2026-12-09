@@ -68,17 +68,32 @@ def test_usage_view_insufficient_data(tmp_path):
     assert v["candidates"] == []
 
 
-def test_decide_status_roundtrip():
-    client, mem = base.fake_client()
-    io = MemoryStoreIO(client, "staging")
-    from curator.staging import save_proposals
-    p = Proposal(op="add", run_id="r1", phase="light", fact_blocks=[base.TENURE.replace("pol.tenure@2026-01-01", "x.new@2026-01-01").replace("pol.tenure", "x.new")])
-    save_proposals(io, [p])
-    out = api.decide_status(io, "r1", p.id, "accepted")
-    assert out["status"] == "accepted"
-    assert io.read_all(prefix="/proposals/r1/")[p.path].count("status: accepted") == 1
+def test_decide_is_client_side_and_validates_status():
+    assert api.post_decide(req(body={"proposal_id": "x", "status": "accepted"}))["status"] == "accepted"
     with pytest.raises(ValueError):
-        api.decide_status(io, "r1", p.id, "applied")
+        api.post_decide(req(body={"proposal_id": "x", "status": "applied"}))
+
+
+def test_live_run_goes_through_run_curator_with_real_guard(monkeypatch):
+    client, mem = base.fake_client(base.base_store())
+    monkeypatch.setattr(api, "client", lambda: client)
+    monkeypatch.setattr(api, "load_stores", lambda: None)
+    import curator.run as run_mod
+    monkeypatch.setattr(run_mod, "resolve_target_store", lambda c, p, s, st=None: "target")
+    monkeypatch.setattr(run_mod, "ensure_staging_store", lambda c, p, s: "staging")
+    events = list(api.live_run({"prefix": "t", "dry_run": True, "use_llm": False}))
+    kinds = [e["type"] for e in events]
+    assert kinds[0] == "start" and kinds[-1] == "done" and "guard" in kinds
+    assert [(e["phase"], e["state"]) for e in events if e["type"] == "phase"][:4] == [
+        ("light", "running"), ("light", "done"), ("rem", "running"), ("rem", "done")]
+    g = next(e for e in events if e["type"] == "guard")["guard"]
+    assert g["ok"] and g["lost"] == 0 and g["max_loss"] == 0.25
+    assert not [c for c in mem.calls if c[1] == "target"]
+
+
+def test_config_default_source(monkeypatch):
+    monkeypatch.setattr(api, "has_live_stores", lambda: False)
+    assert api.get_config(req())["default_source"] == "fixture"
 
 
 def test_summaries_view_reads_body():
