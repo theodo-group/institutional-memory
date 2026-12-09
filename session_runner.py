@@ -29,6 +29,8 @@ STORES_FILE = Path(".stores.json")
 LEGACY_STORE_FILE = Path(".memory_store_id")
 FILE_CACHE = Path(".file_cache.json")
 DOCS_MOUNT_DIR = "/mnt/session/uploads/docs"
+TOOLS_MOUNT_DIR = "/mnt/session/uploads/tools"
+MEMQ_PATH = Path(__file__).resolve().parent / "tools" / "memq.py"
 DEFAULT_MAX_COST_CENTS = 200
 
 BUDGETS: dict[str, dict[str, int]] = {
@@ -236,7 +238,8 @@ def _cache_load() -> dict[str, str]:
         return {}
 
 
-def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = True) -> list[dict[str, str]]:
+def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = True,
+                mount_dir: str = DOCS_MOUNT_DIR) -> list[dict[str, str]]:
     """Upload docs (skipping ones already uploaded with identical content)."""
     cache = _cache_load()
     mounted = []
@@ -258,7 +261,7 @@ def upload_docs(client: Anthropic, paths: Iterable[Path], *, verbose: bool = Tru
         if verbose:
             print(f"  {status:8} {path.name} -> {file_id}")
         mounted.append({"name": path.name, "file_id": file_id,
-                        "mount_path": f"{DOCS_MOUNT_DIR}/{path.name}"})
+                        "mount_path": f"{mount_dir}/{path.name}"})
     FILE_CACHE.write_text(json.dumps(cache, indent=2, sort_keys=True))
     return mounted
 
@@ -340,7 +343,7 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 tenant_id: str | None = None, user_id: str | None = None,
                 extra_instructions: str | None = None, verbose: bool = True,
                 budget: dict[str, Any] | None = None, org_access: str | None = None,
-                report_stores: bool = True) -> SessionResult:
+                report_stores: bool = True, mount_memq: bool = True) -> SessionResult:
     if isinstance(today, str):
         today = date.fromisoformat(today)
     today = today or date.today()
@@ -357,11 +360,15 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
         log("Uploading docs (Files API, content-hash cache)...")
         docs = upload_docs(client, paths, verbose=verbose)
 
+    tools = []
+    if mount_memq and MEMQ_PATH.exists():
+        tools = upload_docs(client, [MEMQ_PATH], verbose=verbose, mount_dir=TOOLS_MOUNT_DIR)
+
     if org_access is None:
         org_access = "read_write" if docs else "read_only"
     scoped = build_resources(stores, tenant_id=tenant_id, user_id=user_id, org_access=org_access)
     resources: list[dict[str, Any]] = [r for _, r in scoped]
-    resources += [{"type": "file", "file_id": d["file_id"], "mount_path": d["mount_path"]} for d in docs]
+    resources += [{"type": "file", "file_id": d["file_id"], "mount_path": d["mount_path"]} for d in docs + tools]
 
     metadata = {"today": today.isoformat(), "memory_schema": schema_version()}
     if tenant_id is not None:
@@ -388,6 +395,9 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     for d in docs:
         d["mount_path"] = file_paths.get(d["file_id"], d["mount_path"])
         mounts[f"doc:{d['name']}"] = d["mount_path"]
+    for t in tools:
+        t["mount_path"] = file_paths.get(t["file_id"], t["mount_path"])
+        mounts[f"tool:{t['name']}"] = t["mount_path"]
 
     log(f"\nSession {session.id}")
     for label, path in mounts.items():
@@ -411,6 +421,10 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     if doc_lines:
         sections.append("Documents for this session (read-only files; open only what you need):\n"
                         + "\n".join(doc_lines))
+    if tools:
+        sections.append("Optional helper (read-only SQL over the im-facts memory files; stdlib only): "
+                        f"`python3 {tools[0]['mount_path']} --help`, e.g. "
+                        f"`python3 {tools[0]['mount_path']} --check` to validate memory before finishing.")
     if extra_instructions:
         sections.append(extra_instructions)
     if scoped_lines:
