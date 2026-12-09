@@ -11,7 +11,6 @@ const OPS = {
 };
 const COLS = ["staged", "accepted", "rejected", "applied"];
 const STATE_C = { idle: "var(--muted)", running: "var(--info)", done: "var(--good)", blocked: "var(--bad)" };
-const TRUST_C = { high: "var(--good)", medium: "var(--warn)", low: "var(--bad)" };
 
 const CSS = `
 .cur{--c-bg:var(--panel,#fff);--c-fg:var(--ink,#1f2430);--c-mut:var(--muted,#6b7480);--c-line:var(--line,#e3e6ea);--c-card:var(--bg,#f7f8fa);font:14px/1.4 system-ui,sans-serif;color:var(--c-fg);padding:16px;max-width:1280px;margin:0 auto;position:relative}
@@ -53,9 +52,6 @@ const CSS = `
 .cur .meter>i{display:block;height:100%;background:var(--info)}
 .cur .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .cur .panel{background:var(--c-card);border:1px solid var(--c-line);border-radius:10px;padding:12px}
-.cur .gauge{position:relative;height:16px;border-radius:8px;background:var(--c-line);overflow:visible;margin:10px 0 4px}
-.cur .gauge>i{position:absolute;left:0;top:0;bottom:0;border-radius:8px}
-.cur .gauge>u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--bad)}
 .cur .viol{margin:8px 0 0;padding:0;list-style:none;font-size:13px}
 .cur .viol li{padding:4px 0;border-top:1px solid var(--c-line);display:flex;gap:6px}
 .cur .snap{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--c-line)}
@@ -104,6 +100,11 @@ export function groupByStatus(proposals) {
   return out;
 }
 
+function scopeOf(ctx) {
+  const st = ctx?.state || {};
+  return st.user ? `user:${st.user}` : st.tenant ? `tenant:${st.tenant}` : "org";
+}
+
 export function mount(el, ctx) {
   if (!document.getElementById("cur-css")) {
     const st = document.createElement("style");
@@ -114,7 +115,7 @@ export function mount(el, ctx) {
   const qs = new URLSearchParams(location.search);
   const S = {
     source: qs.get("source") === "live" ? "live" : "fixture", demoAuto: !qs.get("source"), accepted: new Set(),
-    dry: true, approve: "auto", prefix: qs.get("prefix") || "", scope: qs.get("scope") || "org",
+    dry: true, approve: "auto", prefix: qs.get("prefix") || "", scope: qs.get("scope") || scopeOf(ctx),
     sessions: qs.get("sessions") || "", running: false, runId: null, error: null,
     phases: { light: "idle", rem: "idle", deep: "idle" }, counts: {},
     proposals: [], guard: null, snapshots: [], usage: null, summaries: [], drawer: null,
@@ -123,7 +124,7 @@ export function mount(el, ctx) {
   el.innerHTML = '<div class="cur"></div>';
   const root = el.firstChild;
 
-  const toast = (m) => (ctx?.ui?.toast ? ctx.ui.toast(m) : console.log("[curator]", m));
+  const toast = (m, tone = "bad") => (ctx?.ui?.toast ? ctx.ui.toast(m, tone) : console.log("[curator]", m));
   const ask = async (m, danger = true) => (ctx?.ui?.confirm ? ctx.ui.confirm(m, { ok: "Apply", danger }) : window.confirm(m));
   const base = () => ({ source: S.source, prefix: S.prefix, scope: S.scope });
   const qstr = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
@@ -158,6 +159,12 @@ export function mount(el, ctx) {
     }
   }
 
+  const TRUST_KIND = { high: "verified", medium: "unverified", low: "untrusted" };
+  function B(kind, value, title) {
+    if (ctx?.ui?.badge) return ctx.ui.badge(kind, value, title ? { title } : {}).outerHTML;
+    return chip(esc(value));
+  }
+
   function chip(text, cls = "", style = "") {
     return `<span class="chip ${cls}" style="${style}">${text}</span>`;
   }
@@ -173,7 +180,7 @@ export function mount(el, ctx) {
   function cardHtml(p) {
     const o = OPS[p.op] || OPS.add;
     const flags = (p.flags || []).map((f) => chip(esc(f), /untrusted|contradict/.test(f) ? "warn" : "")).join("");
-    const trust = p.trust ? chip(`trust ${esc(p.trust)}`, "fill", `background:${TRUST_C[p.trust] || "#888"}`) : chip("no trust", "warn");
+    const trust = B("trust", TRUST_KIND[p.trust] || "untrusted", `trust: ${p.trust || "none"}`);
     const origin = p.origin ? chip(esc(p.origin)) : "";
     const score = p.score != null ? `<div class="meter" title="usage score ${p.score}"><i style="width:${Math.round(p.score * 100)}%"></i></div>` : "";
     const acts = S.approve === "manual" && (p.status === "staged")
@@ -186,13 +193,13 @@ export function mount(el, ctx) {
   function guardHtml() {
     const g = S.guard;
     if (!g) return `<div class="empty">no verdict yet</div>`;
-    const pct = (g.loss || 0) * 100, lim = g.max_loss * 100, col = g.ok ? "var(--good)" : pct > lim ? "var(--bad)" : "var(--warn)";
+    const pct = (g.loss || 0) * 100, lim = g.max_loss * 100;
     const v = (g.violations || []).map((x) => `<li>${ICON.warn}<span>${esc(x)}</span></li>`).join("");
-    return `<div class="bar">${chip(g.ok ? `${ICON.check} pass` : `${ICON.warn} blocked`, "fill", `background:${g.ok ? "var(--good)" : "var(--bad)"}`)}
+    return `<div class="bar">${B("verdict", g.ok ? "pass" : "fail", g.ok ? "guard passed" : "guard blocked")}
 ${g.fallback_used ? chip("append-only fallback used", "", "border-color:var(--warn)") : ""}
 <span class="sp"></span><span class="hint">facts ${g.facts_before ?? "?"} → ${g.facts_after ?? "?"} · errors ${g.errors_before ?? "?"} → ${g.errors_after ?? "?"}</span></div>
-<div class="gauge" title="fact loss vs limit"><i style="width:${Math.min(100, pct)}%;background:${col}"></i><u style="left:${lim}%"></u></div>
-<div class="hint">loss ${pct.toFixed(1)}% of ${lim.toFixed(0)}% limit (${g.lost}/${g.total})</div>
+${ctx?.ui?.gauge ? ctx.ui.gauge(+pct.toFixed(1), lim, "fact loss vs limit", { unit: "%" }).outerHTML : `<div class="hint">loss ${pct.toFixed(1)}% of ${lim.toFixed(0)}%</div>`}
+<div class="hint">${g.lost}/${g.total} facts</div>
 <ul class="viol">${v}</ul>`;
   }
 
@@ -217,7 +224,7 @@ ${g.fallback_used ? chip("append-only fallback used", "", "border-color:var(--wa
 
   function themesHtml() {
     if (!S.summaries.length) return `<div class="empty">no summaries</div>`;
-    return S.summaries.map((t) => `<div class="theme"><b><span>${esc(t.entity)}</span>${chip(esc(t.status))}</b>
+    return S.summaries.map((t) => `<div class="theme"><b><span>${esc(t.entity)}</span>${B("status", t.status)}</b>
 <div class="hint" style="margin:4px 0">${t.facts ? `${t.facts} facts` : ""}</div><div>${esc(t.theme)}</div>
 <div class="chips" style="margin-top:6px">${(t.tags || []).map((x) => chip(esc(x))).join("")}</div></div>`).join("");
   }
@@ -296,7 +303,8 @@ ${drawerHtml()}`;
     try {
       await jpost("/api/curator/restore", { store_id: s.store_id, snapshot: s.path, dry_run: false });
       closeDrawer();
-      toast("restored");
+      toast("restored", "good");
+      ctx?.emit?.("memory:changed", { scope: S.scope });
     } catch (e) {
       toast(`restore failed: ${e.message}`);
     }
@@ -329,6 +337,7 @@ ${drawerHtml()}`;
     else if (e.type === "usage") S.usage = e.usage;
     else if (e.type === "summaries") S.summaries = e.summaries;
     else if (e.type === "error") S.error = e.message;
+    else if (e.type === "done" && e.applied > 0 && !S.dry) ctx?.emit?.("memory:changed", { scope: S.scope });
     render();
   }
 
@@ -386,7 +395,11 @@ ${drawerHtml()}`;
     else if (t.classList.contains("card")) proposalDrawer(S.proposals.find((p) => p.id === t.dataset.id));
   });
 
+  const offs = ["tenant", "user", "today"].map((k) => ctx?.on?.(`state:${k}`, () => {
+    if (!qs.get("scope")) S.scope = scopeOf(ctx);
+    if (S.source === "live" && !S.running) { S.proposals = []; S.guard = null; S.summaries = []; load(); }
+  }));
   render();
   load();
-  return { unmount() { alive = false; el.innerHTML = ""; } };
+  return { unmount() { alive = false; offs.forEach((f) => typeof f === "function" && f()); closeDrawer(); el.innerHTML = ""; } };
 }
