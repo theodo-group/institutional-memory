@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -278,6 +279,7 @@ class SessionResult:
     stop_reason: str | None = None
     store_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
+    timings: dict[str, float] = field(default_factory=dict)
 
 
 _WRITE_TOOLS = {"write", "edit", "str_replace", "create", "insert", "delete", "rename"}
@@ -363,7 +365,8 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
                 budget: dict[str, Any] | None = None, org_access: str | None = None,
                 report_stores: bool = True, mount_memq: bool = True,
                 usage_log: str | bool | None = None,
-                on_event: Callable[[dict[str, Any]], None] | None = None) -> SessionResult:
+                on_event: Callable[[dict[str, Any]], None] | None = None,
+                stream_deltas: bool = False) -> SessionResult:
     if isinstance(today, str):
         today = date.fromisoformat(today)
     today = today or date.today()
@@ -374,6 +377,12 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     def log(msg: str = "", end: str = "\n") -> None:
         if verbose:
             print(msg, end=end, flush=True)
+
+    t0 = time.perf_counter()
+    marks: dict[str, float] = {}
+
+    def mark(name: str) -> None:
+        marks.setdefault(name, round(time.perf_counter() - t0, 3))
 
     def emit(**event: Any) -> None:
         if on_event is not None:
@@ -406,7 +415,9 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     )
     if budget:
         create_kwargs["budget"] = budget
+    mark("uploads")
     session = client.beta.sessions.create(**create_kwargs)
+    mark("session_created")
 
     store_to_scope = {r["memory_store_id"]: scope for scope, r in scoped}
     mounts: dict[str, str] = {}
@@ -469,17 +480,30 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
     session_errors: list[str] = []
     tool_by_id: dict[Any, dict[str, Any]] = {}
     log("\nAgent working...\n")
-    with client.beta.sessions.events.stream(session.id) as stream:
+    stream_kwargs: dict[str, Any] = {"event_deltas": ["agent.message", "agent.thinking"]} if stream_deltas else {}
+    with client.beta.sessions.events.stream(session.id, **stream_kwargs) as stream:
         client.beta.sessions.events.send(
             session.id,
             events=[{"type": "user.message", "content": [{"type": "text", "text": user_message}]}],
         )
         for event in stream:
-            if event.type == "agent.message":
+            if event.type == "event_start":
+                if getattr(event.event, "type", None) == "agent.thinking":
+                    emit(type="thinking", state="start", event_id=getattr(event.event, "id", None))
+            elif event.type == "event_delta":
+                content = getattr(event.delta, "content", None)
+                text = getattr(content, "text", None)
+                if text:
+                    mark("first_token")
+                    emit(type="text_delta", event_id=event.event_id, index=getattr(event.delta, "index", 0) or 0, text=text)
+            elif event.type == "agent.thinking":
+                emit(type="thinking", state="end", event_id=getattr(event, "id", None))
+            elif event.type == "agent.message":
+                mark("first_message")
                 for block in event.content:
                     if getattr(block, "type", None) == "text":
                         answer_parts.append(block.text)
-                        emit(type="text", text=block.text)
+                        emit(type="text", text=block.text, event_id=getattr(event, "id", None))
                         log(block.text, end="")
             elif event.type == "agent.tool_use":
                 name = getattr(event, "name", "?")
@@ -554,7 +578,9 @@ def run_session(client: Anthropic, *, agent_id: str, environment_id: str, stores
             print_store_report(result.store_stats)
             if usage:
                 print(f"Usage: {format_usage(usage)}")
-    emit(type="final", session_id=session.id, stop_reason=stop_reason, usage=usage, errors=session_errors,
+    mark("total")
+    result.timings = dict(marks)
+    emit(type="final", timings=result.timings, session_id=session.id, stop_reason=stop_reason, usage=usage, errors=session_errors,
          memory_writes=len(memory_writes))
     return result
 

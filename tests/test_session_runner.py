@@ -29,7 +29,8 @@ class FakeClient:
         return NS(id="sesn_1", resources=resources)
 
     @contextmanager
-    def _stream(self, session_id):
+    def _stream(self, session_id, **kwargs):
+        self.stream_kwargs = kwargs
         yield iter(self._events)
 
     def _send(self, session_id, events):
@@ -161,3 +162,23 @@ def test_prompt_never_routes_tenant_session_log_to_org():
     assert "user, else tenant, else org" in text
     assert "NEVER write the log line" in text
     assert "else in the org store" not in text
+
+
+def test_stream_deltas_emit_text_delta_thinking_and_timings():
+    events = [
+        NS(type="event_start", event=NS(type="agent.thinking", id="th1")),
+        NS(type="agent.thinking", id="th1"),
+        NS(type="event_start", event=NS(type="agent.message", id="m1")),
+        NS(type="event_delta", event_id="m1", delta=NS(type="content_delta", index=0, content=NS(type="text", text="Hel"))),
+        NS(type="event_delta", event_id="m1", delta=NS(type="content_delta", index=0, content=NS(type="text", text="lo"))),
+        NS(type="agent.message", id="m1", content=[NS(type="text", text="Hello")]),
+        NS(type="session.status_idle", stop_reason=NS(type="end_turn")),
+    ]
+    got = []
+    client, result = _run(events, on_event=got.append, stream_deltas=True)
+    assert result.answer == "Hello"
+    assert [e["text"] for e in got if e["type"] == "text_delta"] == ["Hel", "lo"]
+    assert [e["state"] for e in got if e["type"] == "thinking"] == ["start", "end"]
+    assert next(e for e in got if e["type"] == "text")["event_id"] == "m1"
+    final = got[-1]
+    assert {"uploads", "session_created", "first_token", "first_message", "total"} <= set(final["timings"])
