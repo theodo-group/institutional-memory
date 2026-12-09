@@ -1,0 +1,23 @@
+docs/diagrams/architecture.epr.layout.json
+  s_fe69dbf99aa33f::t_cfbe4cc01757fb 9,13,15-18,33,36-37
+  s_fe69dbf99aa33f::t_7bbe0972197e7d 4-8,10-12,14,19,22-32,34-35,38-45,49-50
+  s_fe69dbf99aa33f::t_84e256832954fd 1-3,20-21,46-48,51-52
+docs/diagrams/architecture.epr.d2
+  s_fe69dbf99aa33f::t_216c1c4a3d4b29 1-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d1d78a918c40973e5fbc755b43deac6dba4ea8d0",
+  "prompts": {},
+  "sessions": {
+    "s_fe69dbf99aa33f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9273b7d9-6cd6-4022-814f-1e596efa7968",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "François Lorne <francois.lorne@healthhero.com>"
+    }
+  }
+}
