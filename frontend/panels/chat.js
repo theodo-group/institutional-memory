@@ -41,7 +41,7 @@ function toolKind(ev) {
 export function mount(el, ctx) {
   const root = h("div", { class: "chat" });
   el.replaceChildren(root);
-  const S = { info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
+  const S = { prefetch: false, info: null, selDocs: new Set(), running: false, stats: {}, tools: new Map(), drawer: null };
   let disposed = false;
 
   const left = h("div", { class: "col" });
@@ -111,7 +111,9 @@ export function mount(el, ctx) {
       ...Object.keys(S.info.doc_sets).map((name) => chip(name, {
         active: S.selDocs.has(name), title: S.info.doc_sets[name].join(", "),
         onClick: () => { S.selDocs.has(name) ? S.selDocs.delete(name) : S.selDocs.add(name); drawDocs(); },
-      })));
+      })),
+      chip("preload", { icon: "brain", active: S.prefetch, title: "Preload relevant memory facts into the first message",
+        onClick: (e) => { S.prefetch = !S.prefetch; e.currentTarget.classList.toggle("on", S.prefetch); } }));
     drawDocs();
     input = h("textarea", { placeholder: "Ask the agent..." });
     input.value = S.info.default_question;
@@ -125,7 +127,7 @@ export function mount(el, ctx) {
 
   async function send() {
     if (S.running) return;
-    const body = { question: input.value, ...ctx.scopeParams(), doc_sets: [...S.selDocs], memq: true };
+    const body = { question: input.value, ...ctx.scopeParams(), doc_sets: [...S.selDocs], memq: true, prefetch: S.prefetch };
     S.running = true;
     ctx.emit("chat:running", true);
     sendBtn.disabled = true;
@@ -146,6 +148,8 @@ export function mount(el, ctx) {
       if (ev.type === "thinking") {
         clearPulse();
         if (ev.state === "start") { pulse = h("div", { class: "thinking" }, icon("sparkle"), "thinking"); transcript.append(pulse); }
+      } else if (ev.type === "prefetch") {
+        transcript.append(h("span", { class: "hint", title: `${ev.chars} chars` }, icon("brain"), ` ${ev.facts}/${ev.total} facts preloaded`));
       } else if (ev.type === "text_delta") {
         const b = bubble(ev.event_id);
         b.parts[ev.index] = (b.parts[ev.index] || "") + ev.text;
