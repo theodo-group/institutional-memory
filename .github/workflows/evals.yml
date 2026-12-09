@@ -1,0 +1,63 @@
+name: evals
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Scenario to run live (or 'all')"
+        required: true
+        default: baseline
+        type: choice
+        options: [baseline, adversarial, recall, tenant-isolation, all]
+      today:
+        description: "Date given to the agent (YYYY-MM-DD, empty = today)"
+        required: false
+        default: ""
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest pyyaml pydantic
+      - run: python -m evals.run --validate --all
+      - run: python -m pytest -q tests
+
+  live:
+    if: github.event_name == 'workflow_dispatch'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: live-evals
+      cancel-in-progress: false
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyyaml pydantic
+      - name: Run live evals
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+          TODAY: ${{ inputs.today }}
+        run: |
+          set -- --quiet
+          if [ "$SCENARIO" = "all" ]; then set -- "$@" --all; else set -- "$@" --scenario "$SCENARIO"; fi
+          if [ -n "$TODAY" ]; then set -- "$@" --today "$TODAY"; fi
+          python -m evals.run "$@"
+      - name: Job summary
+        if: always()
+        run: cat evals/results/*/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results/
