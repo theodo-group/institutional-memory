@@ -49,6 +49,7 @@ sys.path.insert(0, str(REPO_ROOT))
 CHILD_ENV = "IM_UI_CHILD"
 RESTART_CODE = 3
 POLL_SECONDS = 0.5
+MAX_DEFER_SECONDS = 900
 SKIP_DIRS = {".venv", "__pycache__", ".git", "node_modules", ".claude", "outputs", "snapshots"}
 BOOT_ID = uuid.uuid4().hex[:8]
 
@@ -180,8 +181,11 @@ class Watcher(threading.Thread):
             if self.active_streams:
                 print(f"  ↻ restart deferred until {self.active_streams} open stream(s) finish")
                 self.publish({"type": "restart_pending", "streams": self.active_streams})
-            while self.active_streams:
+            deadline = time.time() + MAX_DEFER_SECONDS
+            while self.active_streams and time.time() < deadline:
                 self.cond.wait(1)
+            if self.active_streams:
+                print(f"  warning: {self.active_streams} stream(s) still open after {MAX_DEFER_SECONDS}s; restarting anyway")
         self.publish({"type": "restarting"})
         time.sleep(0.3)
         os._exit(RESTART_CODE)
