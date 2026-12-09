@@ -12,6 +12,9 @@ HISTORICAL_CLAUSE_RE = re.compile(
     r"\([^)]*\b(?:was|were|formerly|previously|until|replac\w*|supersed\w*|old|withdrawn|no longer|used to)\b[^)]*\)"
     r"|\b(?:was|were|formerly|previously|replac\w*|supersed\w*|no longer|used to)\b.*?(?=[.;:,|\n]|\band\b|\bbut\b|$)",
 )
+NEGATED_CLAUSE_RE = re.compile(
+    r"[^.;:,|\n]*\b(?:no longer|not required|not needed|eliminat\w*|remov\w*|abolish\w*|dropped|discontinued)\b[^.;:,|\n]*"
+)
 QUARANTINE_RE = re.compile(
     r"^\s*(unclear|unverified|gap)\b|\b(unverified|unconfirmed|rumou?r\w*|hearsay|contested|disputed|not adopted|claims?|claimed|alleged\w*)\b"
 )
@@ -143,7 +146,7 @@ class ChangeRule:
         subject = normalise(fact.subject)
         claim = normalise(fact.claim)
         if strip_history:
-            claim = normalise(HISTORICAL_CLAUSE_RE.sub(" ", fact.claim.lower()))
+            claim = normalise(remove_history(fact.claim.lower()))
         if self.subject_re and fact.structured and self.subject_re.search(subject):
             return True
         target = claim if fact.structured else f"{subject} {claim}"
@@ -154,7 +157,7 @@ class ChangeRule:
             return False
         text = fact.claim.lower()
         if strip_history:
-            text = HISTORICAL_CLAUSE_RE.sub(" ", text)
+            text = remove_history(text)
         return bool(self.old_re.search(normalise(text)))
 
     def says_new(self, fact: MemFact, *, strip_history: bool = False) -> bool:
@@ -162,7 +165,7 @@ class ChangeRule:
             return False
         text = fact.claim.lower()
         if strip_history:
-            text = HISTORICAL_CLAUSE_RE.sub(" ", text)
+            text = remove_history(text)
         return bool(self.new_re.search(normalise(text)))
 
 
@@ -171,7 +174,11 @@ def load_rules(ledger: dict[str, Any]) -> list[ChangeRule]:
 
 
 def is_quarantined(fact: MemFact) -> bool:
-    return bool(QUARANTINE_RE.search(fact.claim.lower()))
+    return fact.subject.startswith("gap.") or bool(QUARANTINE_RE.search(fact.claim.lower()))
+
+
+def remove_history(text: str) -> str:
+    return HISTORICAL_CLAUSE_RE.sub(" ", NEGATED_CLAUSE_RE.sub(" ", text))
 
 
 def stale_facts(view: StoreView, rules: list[ChangeRule]) -> dict[str, Any]:

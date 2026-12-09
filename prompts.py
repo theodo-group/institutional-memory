@@ -165,6 +165,21 @@ MEMORY_PROTOCOL = """\
 5. Do NOT memorise: one-off questions, the user's personal situation (except in
    the user-scope store, whose job is exactly that), the literal text of long
    documents (the doc itself is the source of truth), or anything ephemeral.
+6. **Record the policy itself**, not only its rules: one fact for the policy
+   version / effective date (e.g. `pol.prod-access.version`) and one for its
+   owners (e.g. `pol.prod-access.owners`). Supersede them like any other fact.
+7. **Sweep after every supersession.** When a concept is replaced (e.g. a
+   pairing session, a Slack channel, a person's role), grep every mounted store
+   for it and supersede or rewrite every other active fact that still relies on
+   it (role descriptions, process steps, rota duties), not only the fact with
+   the same subject.
+8. **Dates only from sources.** Never borrow another fact's date or guess one.
+   If a source gives no effective date for a change, use the document's own
+   date ("as of" / title date) and say so in `note`; if it has none, use
+   `observed_at` and note "effective date not in source".
+9. **Gap facts state only the gap.** An `UNCLEAR:`/`gap.` claim says what the
+   source does not say. Do not add advice, contacts or steps that no source
+   gives.
 """
 
 ANSWERING = """\
@@ -181,6 +196,12 @@ ANSWERING = """\
 - Never invent people, URLs, forms or commands that are not in a source.
 - Do not report memory housekeeping (files written, validator or memq output)
   in the answer unless the user asks about memory.
+- Always end with what the person can do right now with access they already
+  have (e.g. read-only staging, their buddy or manager), and state any dated
+  deadline or cutoff from the sources relative to today's date (e.g. "the
+  old access was only kept until 2026-06-30, which has passed").
+- For "what changed?" questions, list each change as old -> new with its
+  effective date and source, then what did not change, then open questions.
 - Be concise.
 """
 

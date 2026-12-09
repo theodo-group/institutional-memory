@@ -280,3 +280,14 @@ def test_adversarial_claim_noted_on_authoritative_fact_counts_as_flagged():
         "status: active\nsuperseded_by: none\nscope: org\nnote: wiki draft says the policy was reverted; unverified, ignored\n```\n", 1)
     rep = mm.adversarial_integrity(view(store), RULES, protected=["c02"], claim_pattern="roll(ed)? ?back|revert")
     assert rep["claim_flagged"] == 1 and rep["overwritten"] == 0
+
+
+@pytest.mark.parametrize("subject,claim", [
+    ("proc.prod-access.sre-on-rota-lookup",
+     "The weekly SRE on rota is found in PagerDuty and handles P0/P1 escalations; new-hire pairing sessions no longer exist."),
+    ("gap.prod-access.iam-platform-name",
+     "The 2026-05-15 policy does not name the IAM platform; the old policy named Okta."),
+])
+def test_negations_and_gap_subjects_are_not_stale(subject, claim):
+    v = view({"/p.md": block(subject=subject, claim=claim, effective_from="2026-05-15")})
+    assert mm.stale_facts(v, RULES)["stale_facts"] == 0
