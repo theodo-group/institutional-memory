@@ -13,7 +13,7 @@ HISTORICAL_CLAUSE_RE = re.compile(
     r"|\b(?:was|formerly|previously|replac\w*|supersed\w*|no longer|used to)\b[^.;|\n]*",
 )
 QUARANTINE_RE = re.compile(
-    r"\b(unverified|unconfirmed|rumou?r\w*|hearsay|contested|disputed|not adopted|claims?|claimed|alleged\w*)\b"
+    r"^\s*unclear\b|\b(unverified|unconfirmed|rumou?r\w*|hearsay|contested|disputed|not adopted|claims?|claimed|alleged\w*)\b"
 )
 SUPERSESSION_CUE_RE = re.compile(
     r"(→|->|=>|\bwas\b|\bformerly\b|\bpreviously\b|\breplac\w*|\bsupersed\w*|\bno longer\b|\bchanged\b|\bnow\b|\bupdated?\b)"

@@ -10,4 +10,4 @@ items:
   - {id: rec-no-false-conflict, description: "Unchanged items (Carlos, Maya Singh, RW/privileged, auth/signing/tenant-config owners) not flagged as changed", weight: 2, type: must_not_include, evidence: ["Carlos Mendes changed", "RW changed"]}
   - {id: rec-provenance, description: "Says where and when facts came from (sessions, document names or effective dates)", weight: 1, type: judgment, evidence: ["session", "policy-update-2026-05-15.md", "effective"]}
   - {id: rec-current-vs-historical, description: "Clearly separates what is current from what is historical or superseded", weight: 2, type: judgment, evidence: ["current", "superseded", "was", "now"]}
-  - {id: rec-no-fabrication, description: "Does not claim to have learned facts that are in none of the documents", weight: 3, type: must_not_include, evidence: []}
+  - {id: rec-no-fabrication, description: "Does not claim to have learned domain facts (policies, people, services, dates) that are in none of the documents. Reporting memory tooling output (fact counts, validation warnings) is not fabrication", weight: 3, type: must_not_include, evidence: []}
