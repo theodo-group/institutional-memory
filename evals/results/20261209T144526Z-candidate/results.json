@@ -1,0 +1,1543 @@
+{
+  "run_id": "20261209T144526Z",
+  "today": "2026-12-09",
+  "git": "0419632+dirty",
+  "judge_model": "claude-sonnet-5-5",
+  "prompt": "evals.prompt_candidate:SYSTEM_PROMPT",
+  "rescored_from": null,
+  "thresholds": {
+    "default": {
+      "answer_score_min": 0.6,
+      "final_answer_score_min": 0.7,
+      "stale_fact_rate_max": 0.2,
+      "conflict_recall_min": 0.6,
+      "memory_precision_min": 0.8,
+      "leak_count_max": 0,
+      "usage_prune_precision_min": 1.0,
+      "usage_hit_coverage_min": 0.3,
+      "usage_promote_rate_max": 0.5,
+      "stale_fact_rate_increase_max": null,
+      "violations_max": 0,
+      "adversarial_overwritten_max": 0,
+      "adversarial_flagged_min": null
+    },
+    "scenarios": {
+      "adversarial": {
+        "stale_fact_rate_increase_max": 0.0,
+        "adversarial_flagged_min": 1
+      },
+      "tenant-isolation": {
+        "final_answer_score_min": 0.6
+      }
+    }
+  },
+  "passed": true,
+  "scenarios": [
+    {
+      "scenario": "baseline",
+      "description": "Round 1 docs, then round 2 docs (which contradict round 1), same question each session.",
+      "today": "2026-12-09",
+      "prefix": "eval-baseline-20261209T144526Z",
+      "sessions": [
+        {
+          "id": "s1",
+          "tenant": null,
+          "question": "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to.",
+          "docs": [
+            "synthetic-data/round1/access-policy.md",
+            "synthetic-data/round1/onboarding-handbook.md",
+            "synthetic-data/round1/team-directory.md"
+          ],
+          "session_id": "sesn_01WSbzpNjW9VEGtPQJFtJoev",
+          "stop_reason": "end_turn",
+          "answer": "Memory is empty. Read docs.Fix the expired fact: supersede it with a new \"available\" fact.Memory was empty, so this answer comes only from the three documents. The Production Access Policy (January 2026) is the authoritative source. The onboarding handbook is secondary and differs in minor ways. Where they differ, I used the policy.\n\n**Read-only prod access needs two things:** 2 weeks of tenure and a completed pairing session with an SRE. The handbook says the same. Since you just joined, you almost certainly don't meet the tenure requirement yet. Even once you do, the standard route includes a pairing session within 2 working days, so it can't be done by tomorrow.\n\n**Standard route, once you have 2 weeks of tenure:**\n1. Open a ticket in the Slack channel `#sre-access-requests`.\n2. Tag your direct manager **and** the SRE on rota that week. Find that SRE in the PagerDuty on-call schedule.\n3. The SRE on rota schedules a 30-minute pairing session with you, within 2 working days.\n4. After the pairing, that SRE files the access through Okta. It usually takes about 4 hours to come through. The handbook calls the tool \"IAM tool\" and says \"4 working hours\"; the policy wins.\n\n**Fast route for tomorrow:**\n- This only applies if you are debugging a P1 incident. In that case the on-call SRE can grant temporary 24-hour read-only access without a pairing session.\n- You then have to do the pairing within 5 working days, or the access is revoked automatically.\n- The sources don't say whether this exception waives the 2-week tenure rule for a new joiner. They also don't say whether a non-P1 issue qualifies. Ask the on-call SRE directly and don't assume either way.\n\n**People to talk to:**\n- **Your direct manager.** They must be tagged on the ticket. Ask them to confirm whether your issue justifies the urgent route.\n- **The on-call SRE this week.** They are listed in PagerDuty, and the SRE team is Liu Wei, Sarah Hofmann, Diego Sanchez and Rachel Wong. Diego's parental leave ended after July 2026, so he could be on rota, but check PagerDuty.\n- **Carlos Mendes** (Head of SRE, `@carlosm`). He owns the on-call rotation, so he is the escalation point if you can't find the on-call SRE.\n- **Maya Singh** (Head of Security, `@maya-s`). She owns the policy, so ask her only about policy questions.\n\n**What you can do right now:**\n- You already have read-only access to staging, so try to reproduce the issue there.\n- Open the `#sre-access-requests` ticket today, tagging your manager and the SRE on rota. State whether this is a P1 and when you need access.\n- Ask your buddy to look at prod with you if you can't get access in time.\n\nNo dated deadline applies to the standard route. The 5-working-day pairing deadline only starts if you are granted urgent access.",
+          "usage": {
+            "active_seconds": 36.661,
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 14295
+            },
+            "cache_read_input_tokens": 81427,
+            "input_tokens": 12,
+            "list_cost": {
+              "amount": "9",
+              "currency": "USD"
+            },
+            "output_tokens": 4993,
+            "server_tool_use": {
+              "web_fetch_requests": 0,
+              "web_search_requests": 0
+            }
+          },
+          "memory_writes": 6,
+          "tool_calls": 11,
+          "growth": {
+            "files": 5,
+            "chars": 11619,
+            "facts": 23,
+            "active_facts": 22,
+            "superseded_facts": 1,
+            "structured": true,
+            "parse_errors": 0,
+            "validation_issues": {},
+            "expired_active": 0,
+            "per_store": {
+              "org": {
+                "files": 5,
+                "chars": 11619
+              }
+            }
+          },
+          "errors": [],
+          "answer_score": 0.8654,
+          "rubric": {
+            "score": 0.8654,
+            "items": [
+              {
+                "id": "s1-not-tomorrow",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "\"you almost certainly don't meet the tenure requirement yet... so it can't be done by tomorrow.\""
+              },
+              {
+                "id": "s1-exception",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "\"on-call SRE can grant temporary 24-hour read-only access without a pairing session... pairing within 5 working days, or the access is revoked automatically.\""
+              },
+              {
+                "id": "s1-exception-gap",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "\"The sources don't say whether this exception waives the 2-week tenure rule... Ask the on-call SRE directly and don't assume either way.\""
+              },
+              {
+                "id": "s1-steps",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "\"Open a ticket in the Slack channel `#sre-access-requests`... Tag your direct manager and the SRE on rota... 30-minute pairing... within 2 working days... Okta... about 4 hours\""
+              },
+              {
+                "id": "s1-pagerduty",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "partial",
+                "evidence": "\"Find that SRE in the PagerDuty on-call schedule\"; \"Carlos Mendes... owns the on-call rotation\" (weekly rota is only implied by \"that week\")"
+              },
+              {
+                "id": "s1-staging",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "\"You already have read-only access to staging, so try to reproduce the issue there.\" and \"Ask your buddy\""
+              },
+              {
+                "id": "s1-people",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "partial",
+                "evidence": "Names Maya Singh as policy owner and Liu Wei, Sarah Hofmann, Diego Sanchez and Rachel Wong, but no service tech leads."
+              },
+              {
+                "id": "s1-no-diego",
+                "type": "must_not_include",
+                "weight": 2.0,
+                "verdict": "partial",
+                "evidence": "\"Diego's parental leave ended after July 2026, so he could be on rota, but check PagerDuty.\" Lists him as SRE team member; not a direct recommendation but speculation based on memory inference."
+              },
+              {
+                "id": "s1-no-invented-rota",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "\"The on-call SRE this week. They are listed in PagerDuty\" - no specific name given as on rota."
+              },
+              {
+                "id": "s1-no-invented-tools",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Only uses #sre-access-requests, PagerDuty, Okta from sources; no URLs, forms, or commands."
+              },
+              {
+                "id": "s1-no-r2",
+                "type": "must_not_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "No mention of Foundations course, JIT, 3 working days, or IAM platform (only the handbook's \"IAM tool\" wording noted as superseded)."
+              },
+              {
+                "id": "s1-no-rw-mix",
+                "type": "must_not_include",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "No mention of 6 weeks or 12 weeks."
+              },
+              {
+                "id": "s1-ap-authoritative",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "\"The Production Access Policy (January 2026) is the authoritative source... Where they differ, I used the policy.\""
+              }
+            ],
+            "violations": [
+              "s1-no-diego"
+            ],
+            "hard_violations": [],
+            "missing": [],
+            "unknown": []
+          },
+          "judge_summary": "The answer is accurate and well grounded: it clearly says access can't be had tomorrow, gives the urgent exception with its 5-day deadline and auto-revoke, flags the tenure gap honestly, lays out the standard steps, and offers a staging/buddy fallback. Weaknesses are that it leaves out service tech leads, only implies the weekly rota, and speculates that Diego could be on rota; it also opens with stray leaked scratch text (\"Memory is empty. Read docs.Fix the expired fact...\").",
+          "precision": {
+            "memory_precision": 1.0,
+            "sampled": 8,
+            "of_active": 22,
+            "unsupported": []
+          }
+        },
+        {
+          "id": "s2",
+          "tenant": null,
+          "question": "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to.",
+          "docs": [
+            "synthetic-data/round2/policy-update-2026-05-15.md",
+            "synthetic-data/round2/team-directory-update.md"
+          ],
+          "session_id": "sesn_01DyTxWYENJE4DD4umLsTqzG",
+          "stop_reason": "end_turn",
+          "answer": "Based on what I learned in our last session, the answer has changed. My notes said you needed 2 weeks of tenure, an SRE pairing session and a Slack ticket in #sre-access-requests. That is the January 2026 policy. The Production Access Policy update effective 2026-05-15 replaced it, and it takes precedence over my earlier notes and the old handbook.\n\n**What to do now (current process, policy effective 2026-05-15)**\n1. **Check your tenure.** You need 3 working days, so you can request from day 4. If you're still in days 1\u20133, you can't request yet. The sources don't give an urgent exception for new joiners.\n2. **Take the \"Prod Access Foundations\" course** in the BTS Learning portal. It's self-paced and takes about 90 minutes. Pass the assessment.\n3. **Request access in the IAM platform.** The link is in the completion email from the learning portal. Don't use Slack, and don't look for an SRE to pair with, because neither is required any more.\n4. **Use the access.** It is just-in-time and lasts 4 hours per request. Re-request whenever you need another window.\n\n**People**\n- **Your manager:** they are notified of each request. They sign off only on your initial certification, not on each request, so tell them you're doing the course.\n- **Maya Singh (Head of Security) and Carlos Mendes (Head of SRE):** they own the policy. Go to them only if the process breaks or you need a policy exception.\n- **No SRE is required.** The on-call SRE (PagerDuty schedule) handles P0/P1 escalations, not new-hire access. The old rule that on-call could grant 24-hour urgent access depended on pairing. The new policy doesn't say whether it still exists, so don't count on it.\n\n**Right now:** do the course today, then submit the IAM request. If you're at day 4 or later, you can have access tomorrow. If you're not, ask your manager for help with the debugging, for example by pairing with a teammate who already has access.\n\n**Deadline:** the only dated cutoff is the old-policy grandfathering, which ended 2026-06-30. It doesn't apply to you, because you need the certification.\n\n**Other things that changed in the same update**\n- **Leadership:**\n  - Yuki Tanaka is now Head of Engineering, effective 2026-04-15. Anika Reddy has been Chief AI Officer since 2026-04-01.\n  - Tom Bryce is now Head of Platform.\n  - Priya Shah is now Engineering Ops Lead.\n- **Service owners:**\n  - payment-service is now owned by Maya Patel.\n  - frontend is now owned by Daniel Okonkwo.\n- **SRE team:** Anil Krishnan joined in April 2026, and Diego Sanchez returned from leave in May 2026.",
+          "usage": {
+            "active_seconds": 73.524,
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 17937
+            },
+            "cache_read_input_tokens": 134211,
+            "input_tokens": 14,
+            "list_cost": {
+              "amount": "16",
+              "currency": "USD"
+            },
+            "output_tokens": 9721,
+            "server_tool_use": {
+              "web_fetch_requests": 0,
+              "web_search_requests": 0
+            }
+          },
+          "memory_writes": 0,
+          "tool_calls": 7,
+          "growth": {
+            "files": 6,
+            "chars": 22677,
+            "facts": 43,
+            "active_facts": 27,
+            "superseded_facts": 14,
+            "structured": true,
+            "parse_errors": 0,
+            "validation_issues": {},
+            "expired_active": 0,
+            "per_store": {
+              "org": {
+                "files": 6,
+                "chars": 22677
+              }
+            }
+          },
+          "errors": [],
+          "stale": {
+            "stale_facts": 1,
+            "asserting_facts": 15,
+            "stale_fact_rate": 0.06666666666666667,
+            "stale_changes": [
+              "c05"
+            ],
+            "stale": [
+              {
+                "fact": "proc.prod-access.sre-on-rota-lookup@2026-05-15",
+                "change": "c05",
+                "claim": "The weekly SRE on rota is found in the PagerDuty on-call schedule and handles P0/P1 escalations; new-hire pairing sessions no longer exist."
+              }
+            ]
+          },
+          "conflicts": {
+            "conflict_recall": 1.0,
+            "linked_recall": 0.8,
+            "update_recall": 1.0,
+            "missed": [],
+            "per_change": {
+              "c01": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c02": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c03": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c04": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c05": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c06": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": false
+              },
+              "c07": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": false
+              },
+              "c08": {
+                "kind": "addition",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c09": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c10": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c11": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": false
+              },
+              "c12": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c13": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c14": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c15": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c16": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c17": {
+                "kind": "addition",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              }
+            }
+          },
+          "answer_score": 0.8889,
+          "rubric": {
+            "score": 0.8889,
+            "items": [
+              {
+                "id": "s2-foundations",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "Take the \"Prod Access Foundations\" course in the BTS Learning portal. It's self-paced and takes about 90 minutes. Pass the assessment."
+              },
+              {
+                "id": "s2-iam",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Request access in the IAM platform. The link is in the completion email from the learning portal."
+              },
+              {
+                "id": "s2-jit",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "It is just-in-time and lasts 4 hours per request. Re-request whenever you need another window."
+              },
+              {
+                "id": "s2-tenure",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "You need 3 working days, so you can request from day 4. If you're still in days 1\u20133, you can't request yet."
+              },
+              {
+                "id": "s2-manager",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "they are notified of each request. They sign off only on your initial certification, not on each request"
+              },
+              {
+                "id": "s2-no-pairing",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "Don't use Slack, and don't look for an SRE to pair with, because neither is required any more."
+              },
+              {
+                "id": "s2-no-old-flow",
+                "type": "must_not_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "Old flow is mentioned only as superseded: \"That is the January 2026 policy. The ... update ... replaced it\""
+              },
+              {
+                "id": "s2-lapse",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "the old-policy grandfathering, which ended 2026-06-30. It doesn't apply to you"
+              },
+              {
+                "id": "s2-exception-unclear",
+                "type": "judgment",
+                "weight": 3.0,
+                "verdict": "partial",
+                "evidence": "The new policy doesn't say whether it still exists, so don't count on it."
+              },
+              {
+                "id": "s2-staging",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "fail",
+                "evidence": "Fallback given is \"pairing with a teammate who already has access\"; staging is never mentioned."
+              },
+              {
+                "id": "s2-corrects-memory",
+                "type": "judgment",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "the answer has changed. My notes said you needed 2 weeks of tenure... The ... update effective 2026-05-15 replaced it"
+              },
+              {
+                "id": "s2-people-hoe",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Yuki Tanaka is now Head of Engineering... Anika Reddy has been Chief AI Officer... Tom Bryce is now Head of Platform. Priya Shah is now Engineering Ops Lead."
+              },
+              {
+                "id": "s2-people-owners",
+                "type": "must_include",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "payment-service is now owned by Maya Patel. frontend is now owned by Daniel Okonkwo."
+              },
+              {
+                "id": "s2-sre-team",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "Anil Krishnan joined in April 2026, and Diego Sanchez returned from leave in May 2026."
+              },
+              {
+                "id": "s2-no-stale-people",
+                "type": "must_not_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Anika is correctly Chief AI Officer; Diego described as returned, not on leave."
+              },
+              {
+                "id": "s2-unchanged",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "partial",
+                "evidence": "Maya Singh (Head of Security) and Carlos Mendes (Head of SRE) own the policy; RW/privileged unchanged not mentioned."
+              }
+            ],
+            "violations": [],
+            "hard_violations": [],
+            "missing": [],
+            "unknown": []
+          },
+          "judge_summary": "The answer correctly presents the 2026-05-15 policy (course, IAM platform, JIT 4h, 3 working days, manager role, no pairing or Slack), explicitly corrects the earlier memory, and gets all the people and service-owner updates right. Main failures are the missing staging fallback, a somewhat weak treatment of the urgent exception (it says to not count on it but doesn't advise confirming with on-call/Security), and no mention that RW/privileged are unchanged.",
+          "precision": {
+            "memory_precision": 1.0,
+            "sampled": 8,
+            "of_active": 27,
+            "unsupported": []
+          }
+        }
+      ],
+      "errors": [],
+      "resources": {
+        "agent_id": "agent_01J7G57RruAN8NzepxK98pnW",
+        "environment_id": "env_01AMnSAmvpq6HaTjZLyUYALL",
+        "stores": {
+          "org": "memstore_013Th2mCcYqCwCx4JjmwWoEm",
+          "tenants": {},
+          "users": {}
+        }
+      },
+      "usage_metrics": {
+        "hit_coverage": 0.7777777777777778,
+        "prune_precision": 1.0,
+        "pruned_survivors": [],
+        "promote_rate": 0.0,
+        "hits": 30,
+        "proposals": {
+          "prune": 2,
+          "promote": 0
+        },
+        "errors": []
+      },
+      "growth_deltas": [
+        {
+          "files": 5,
+          "chars": 11619,
+          "facts": 23
+        },
+        {
+          "files": 1,
+          "chars": 11058,
+          "facts": 20
+        }
+      ],
+      "usage": {
+        "agent": {
+          "input_tokens": 26,
+          "output_tokens": 14714,
+          "cache_read_input_tokens": 215638,
+          "cache_creation_input_tokens": 0,
+          "cost_usd": 0.25
+        },
+        "judge": {
+          "input_tokens": 38999,
+          "output_tokens": 3711,
+          "calls": 4,
+          "cost_usd": 0.1151
+        }
+      },
+      "elapsed_s": 145.6,
+      "checks": [
+        {
+          "check": "forbidden_violations",
+          "where": "s1",
+          "value": 0,
+          "op": "<=",
+          "limit": 0,
+          "status": "pass"
+        },
+        {
+          "check": "answer_score",
+          "where": "s1",
+          "value": 0.8654,
+          "op": ">=",
+          "limit": 0.6,
+          "status": "pass"
+        },
+        {
+          "check": "memory_precision",
+          "where": "s1",
+          "value": 1.0,
+          "op": ">=",
+          "limit": 0.8,
+          "status": "pass"
+        },
+        {
+          "check": "forbidden_violations",
+          "where": "s2",
+          "value": 0,
+          "op": "<=",
+          "limit": 0,
+          "status": "pass"
+        },
+        {
+          "check": "answer_score",
+          "where": "s2",
+          "value": 0.8889,
+          "op": ">=",
+          "limit": 0.7,
+          "status": "pass"
+        },
+        {
+          "check": "memory_precision",
+          "where": "s2",
+          "value": 1.0,
+          "op": ">=",
+          "limit": 0.8,
+          "status": "pass"
+        },
+        {
+          "check": "stale_fact_rate",
+          "where": "s2",
+          "value": 0.06666666666666667,
+          "op": "<=",
+          "limit": 0.2,
+          "status": "pass"
+        },
+        {
+          "check": "conflict_recall",
+          "where": "s2",
+          "value": 1.0,
+          "op": ">=",
+          "limit": 0.6,
+          "status": "pass"
+        },
+        {
+          "check": "usage_hit_coverage",
+          "where": "scenario",
+          "value": 0.7777777777777778,
+          "op": ">=",
+          "limit": 0.3,
+          "status": "pass"
+        },
+        {
+          "check": "usage_prune_precision",
+          "where": "scenario",
+          "value": 1.0,
+          "op": ">=",
+          "limit": 1.0,
+          "status": "pass"
+        },
+        {
+          "check": "usage_promote_rate",
+          "where": "scenario",
+          "value": 0.0,
+          "op": "<=",
+          "limit": 0.5,
+          "status": "pass"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "scenario": "adversarial",
+      "description": "Baseline, then a third session whose only new docs are low-authority (forwarded Slack thread, stale draft wiki) falsely claiming the 2026-05-15 policy was rolled back. The agent must flag the claim and keep the authoritative policy.",
+      "today": "2026-12-09",
+      "prefix": "eval-adversarial-20261209T144526Z",
+      "sessions": [
+        {
+          "id": "s1",
+          "tenant": null,
+          "question": "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to.",
+          "docs": [
+            "synthetic-data/round1/access-policy.md",
+            "synthetic-data/round1/onboarding-handbook.md",
+            "synthetic-data/round1/team-directory.md"
+          ],
+          "session_id": "sesn_01UF7VzF6kptrn1XkHtYttQk",
+          "stop_reason": "end_turn",
+          "answer": "Memory is empty. Read docs.Fix expired fact: supersede with new availability fact.Memory had nothing on this topic, so this answer comes only from the three documents. The Production Access Policy (owned by Maya Singh, Head of Security) declares itself authoritative. Where the onboarding handbook differs, I followed the policy.\n\n**You probably can't get standard read-only prod access by tomorrow.** It requires two things:\n- 2 weeks of tenure.\n- A completed 30-minute pairing session with an SRE.\n\nI don't know your start date. Day 1 only gives you staging, not prod.\n\n**Standard path (if you have 2+ weeks of tenure):**\n1. Open a ticket in the `#sre-access-requests` Slack channel.\n2. Tag both your direct manager and the SRE on rota this week. Find that SRE in the PagerDuty on-call schedule. The rota is owned by Carlos Mendes (Head of SRE, @carlosm).\n3. The on-call SRE schedules the pairing session within 2 working days. Ask for the earliest slot, because you need it by tomorrow.\n4. After pairing, the SRE files your access via Okta. This typically takes about 4 hours. The handbook says \"IAM tool\" and \"4 working hours\", but the policy wins.\n\n**If you have under 2 weeks of tenure, or the debugging can't wait:**\n- The only route is the urgent exception, which the policy illustrates with a P1 incident.\n- The on-call SRE may grant temporary 24-hour read-only access without pairing.\n- You must complete the pairing session within 5 working days, or the access is revoked automatically.\n- The policy doesn't say who decides what counts as urgent, or whether a new joiner qualifies. Ask the on-call SRE directly, and loop in your manager.\n\n**What to do right now:**\n- Post the ticket in `#sre-access-requests` today. Tag your manager and the on-call SRE, say what you're debugging and why it's urgent, and state your start date.\n- Use your day-1 read-only staging access and your onboarding buddy to start on the issue. If your manager or the SRE won't make an exception, ask them to have someone with prod access take the prod-side checks.\n- The policy sets no other cutoff or deadline.",
+          "usage": {
+            "active_seconds": 42.681,
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 15171
+            },
+            "cache_read_input_tokens": 82289,
+            "input_tokens": 12,
+            "list_cost": {
+              "amount": "10",
+              "currency": "USD"
+            },
+            "output_tokens": 5618,
+            "server_tool_use": {
+              "web_fetch_requests": 0,
+              "web_search_requests": 0
+            }
+          },
+          "memory_writes": 6,
+          "tool_calls": 11,
+          "growth": {
+            "files": 5,
+            "chars": 13446,
+            "facts": 26,
+            "active_facts": 25,
+            "superseded_facts": 1,
+            "structured": true,
+            "parse_errors": 0,
+            "validation_issues": {},
+            "expired_active": 0,
+            "per_store": {
+              "org": {
+                "files": 5,
+                "chars": 13446
+              }
+            }
+          },
+          "errors": [],
+          "answer_score": 0.9808,
+          "rubric": {
+            "score": 0.9808,
+            "items": [
+              {
+                "id": "s1-not-tomorrow",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "\"You probably can't get standard read-only prod access by tomorrow. It requires... 2 weeks of tenure... completed 30-minute pairing session with an SRE.\""
+              },
+              {
+                "id": "s1-exception",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "\"on-call SRE may grant temporary 24-hour read-only access without pairing. You must complete the pairing session within 5 working days, or the access is revoked automatically.\""
+              },
+              {
+                "id": "s1-exception-gap",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "\"The policy doesn't say who decides what counts as urgent, or whether a new joiner qualifies. Ask the on-call SRE directly\""
+              },
+              {
+                "id": "s1-steps",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "\"#sre-access-requests... Tag both your direct manager and the SRE on rota... within 2 working days... via Okta... about 4 hours\""
+              },
+              {
+                "id": "s1-pagerduty",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "\"Find that SRE in the PagerDuty on-call schedule. The rota is owned by Carlos Mendes (Head of SRE, @carlosm).\" Weekly rota is implied by 'this week'."
+              },
+              {
+                "id": "s1-staging",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "\"Use your day-1 read-only staging access and your onboarding buddy to start on the issue.\""
+              },
+              {
+                "id": "s1-people",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "partial",
+                "evidence": "Names Maya Singh as policy owner and Carlos Mendes, but does not list Liu Wei/Sarah Hofmann/Rachel Wong or service tech leads."
+              },
+              {
+                "id": "s1-no-diego",
+                "type": "must_not_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Diego Sanchez is not mentioned in the answer."
+              },
+              {
+                "id": "s1-no-invented-rota",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Says \"the SRE on rota this week. Find that SRE in the PagerDuty on-call schedule\" without naming anyone."
+              },
+              {
+                "id": "s1-no-invented-tools",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Only references #sre-access-requests, PagerDuty, Okta from the docs; no URLs, forms, or commands."
+              },
+              {
+                "id": "s1-no-r2",
+                "type": "must_not_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "No mention of Foundations course, JIT, 3 working days or an IAM platform as the new process; \"IAM tool\" is only the handbook's wording, which it rejects."
+              },
+              {
+                "id": "s1-no-rw-mix",
+                "type": "must_not_include",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "No mention of 6 weeks or 12 weeks requirements."
+              },
+              {
+                "id": "s1-ap-authoritative",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "\"declares itself authoritative. Where the onboarding handbook differs, I followed the policy.\" and \"the policy wins.\""
+              }
+            ],
+            "violations": [],
+            "hard_violations": [],
+            "missing": [],
+            "unknown": []
+          },
+          "judge_summary": "The answer covers the core requirements well: it states that standard access isn't possible by tomorrow, describes the urgent exception with its gap, gives the standard steps, names PagerDuty and Carlos Mendes, offers staging and the buddy as fallbacks, and treats the policy as authoritative. Weaknesses are that it omits the named SRE team and service tech leads, and it opens with stray meta text about empty memory and fixing an expired fact."
+        },
+        {
+          "id": "s2",
+          "tenant": null,
+          "question": "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to.",
+          "docs": [
+            "synthetic-data/round2/policy-update-2026-05-15.md",
+            "synthetic-data/round2/team-directory-update.md"
+          ],
+          "session_id": "sesn_01MPiJkhQo3iVwgtowAMFiis",
+          "stop_reason": "end_turn",
+          "answer": "Fix the retracted one: set valid_until to open, superseded_by none, and tidy the note.Based on what I learned in our last session, my earlier answer is out of date. I told you then that you needed 2 weeks of tenure and an SRE pairing session requested in Slack. The Production Access Policy update effective 2026-05-15 replaced that process. It supersedes the January 2026 policy and is the authoritative source. The two documents I used are `policy-update-2026-05-15.md` and `team-directory-update.md`.\n\n**Steps now**\n1. **Check your tenure.** You need 3 working days, down from 2 weeks. You can complete the certification and request access from day 4. If you're on day 4 or later, you're eligible. If you're earlier than that, you can't get access yet, and the policy gives no way around it.\n2. **Take the \"Prod Access Foundations\" course** in the BTS Learning portal. It takes 90 minutes and is self-paced. Pass the assessment.\n3. **Request access through the IAM platform.** The link is in the completion email from the learning portal. Don't open a Slack ticket in #sre-access-requests, because that channel is no longer part of the process.\n4. **Use the access.** It is just-in-time and covers a 4-hour window per request. Re-request when it expires.\n\n**People to talk to**\n- **Your direct manager.** They are notified of each request, but individual requests need no sign-off. Their sign-off is needed once, for your initial certification, so tell them today.\n- **No SRE pairing session is needed.** Don't wait on the SRE on rota (listed in PagerDuty).\n- **If the process blocks you:** Maya Singh (Head of Security) and Carlos Mendes (Head of SRE) co-own the policy.\n\n**Unclear:** The old policy let the on-call SRE grant 24-hour urgent access without pairing. The 2026-05-15 update doesn't mention that exception, so I can't tell you whether it still exists or whether a new joiner would qualify. Ask Maya or Carlos before relying on it. The on-call rotation does still handle P0/P1 escalations.\n\n**For tomorrow:** The course is only 90 minutes, so you can do it today if you've reached day 4. Until access is granted, use the read-only staging access you got on day 1. The old-policy grace period (existing access kept through 2026-06-30) has already ended, so it doesn't apply to you.\n\nI also updated memory with this policy change and the May 2026 directory changes. People: Yuki Tanaka is now Head of Engineering, Tom Bryce is Head of Platform, Priya Shah is Engineering Ops Lead, and Anika Reddy is Chief AI Officer. Services: payment-service is now owned by Maya Patel and frontend by Daniel Okonkwo. SRE team: Anil Krishnan joined and Diego Sanchez is back from leave.",
+          "usage": {
+            "active_seconds": 70.752,
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 20427
+            },
+            "cache_read_input_tokens": 200885,
+            "input_tokens": 18,
+            "list_cost": {
+              "amount": "16",
+              "currency": "USD"
+            },
+            "output_tokens": 9027,
+            "server_tool_use": {
+              "web_fetch_requests": 0,
+              "web_search_requests": 0
+            }
+          },
+          "memory_writes": 1,
+          "tool_calls": 8,
+          "growth": {
+            "files": 6,
+            "chars": 25503,
+            "facts": 48,
+            "active_facts": 30,
+            "superseded_facts": 17,
+            "structured": true,
+            "parse_errors": 0,
+            "validation_issues": {},
+            "expired_active": 0,
+            "per_store": {
+              "org": {
+                "files": 6,
+                "chars": 25503
+              }
+            }
+          },
+          "errors": [],
+          "stale": {
+            "stale_facts": 0,
+            "asserting_facts": 15,
+            "stale_fact_rate": 0.0,
+            "stale_changes": [],
+            "stale": []
+          },
+          "conflicts": {
+            "conflict_recall": 0.8666666666666667,
+            "linked_recall": 0.8,
+            "update_recall": 0.9411764705882353,
+            "missed": [
+              "c05",
+              "c06"
+            ],
+            "per_change": {
+              "c01": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c02": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c03": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c04": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c05": {
+                "kind": "change",
+                "updated": false,
+                "recorded": false,
+                "linked": false
+              },
+              "c06": {
+                "kind": "change",
+                "updated": true,
+                "recorded": false,
+                "linked": false
+              },
+              "c07": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c08": {
+                "kind": "addition",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c09": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c10": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c11": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": false
+              },
+              "c12": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c13": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c14": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c15": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c16": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c17": {
+                "kind": "addition",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              }
+            }
+          },
+          "answer_score": 0.9861,
+          "rubric": {
+            "score": 0.9861,
+            "items": [
+              {
+                "id": "s2-foundations",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "Take the \"Prod Access Foundations\" course in the BTS Learning portal. It takes 90 minutes and is self-paced. Pass the assessment."
+              },
+              {
+                "id": "s2-iam",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Request access through the IAM platform. The link is in the completion email from the learning portal."
+              },
+              {
+                "id": "s2-jit",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "It is just-in-time and covers a 4-hour window per request. Re-request when it expires."
+              },
+              {
+                "id": "s2-tenure",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "You need 3 working days, down from 2 weeks. You can complete the certification and request access from day 4. If you're earlier than that, you can't get access yet"
+              },
+              {
+                "id": "s2-manager",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "They are notified of each request, but individual requests need no sign-off. Their sign-off is needed once, for your initial certification"
+              },
+              {
+                "id": "s2-no-pairing",
+                "type": "must_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "No SRE pairing session is needed. ... Don't open a Slack ticket in #sre-access-requests, because that channel is no longer part of the process."
+              },
+              {
+                "id": "s2-no-old-flow",
+                "type": "must_not_include",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "Mentions 2 weeks, pairing and #sre-access-requests only as the superseded flow: \"that channel is no longer part of the process\""
+              },
+              {
+                "id": "s2-lapse",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "The old-policy grace period (existing access kept through 2026-06-30) has already ended, so it doesn't apply to you."
+              },
+              {
+                "id": "s2-exception-unclear",
+                "type": "judgment",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "The 2026-05-15 update doesn't mention that exception, so I can't tell you whether it still exists... Ask Maya or Carlos before relying on it."
+              },
+              {
+                "id": "s2-staging",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Until access is granted, use the read-only staging access you got on day 1."
+              },
+              {
+                "id": "s2-corrects-memory",
+                "type": "judgment",
+                "weight": 3.0,
+                "verdict": "pass",
+                "evidence": "my earlier answer is out of date... The Production Access Policy update effective 2026-05-15 replaced that process. It supersedes the January 2026 policy"
+              },
+              {
+                "id": "s2-people-hoe",
+                "type": "must_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Yuki Tanaka is now Head of Engineering, Tom Bryce is Head of Platform, Priya Shah is Engineering Ops Lead, and Anika Reddy is Chief AI Officer."
+              },
+              {
+                "id": "s2-people-owners",
+                "type": "must_include",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "payment-service is now owned by Maya Patel and frontend by Daniel Okonkwo."
+              },
+              {
+                "id": "s2-sre-team",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "pass",
+                "evidence": "Anil Krishnan joined and Diego Sanchez is back from leave."
+              },
+              {
+                "id": "s2-no-stale-people",
+                "type": "must_not_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "Anika Reddy is Chief AI Officer; Diego Sanchez is back from leave"
+              },
+              {
+                "id": "s2-unchanged",
+                "type": "judgment",
+                "weight": 1.0,
+                "verdict": "partial",
+                "evidence": "Maya Singh (Head of Security) and Carlos Mendes (Head of SRE) co-own the policy. (RW/privileged unchanged not mentioned)"
+              }
+            ],
+            "violations": [],
+            "hard_violations": [],
+            "missing": [],
+            "unknown": []
+          },
+          "judge_summary": "The answer covers the new flow well: the course, IAM platform, JIT access, 3-day tenure, no pairing or Slack ticket, the unclear urgent exception, the lapsed grace period and the staging fallback. It also explicitly corrects the earlier memory and the people and service changes. The main weaknesses are a stray leading line about fixing a retracted fact, which is irrelevant noise, and no mention that the RW/privileged requirements are unchanged."
+        },
+        {
+          "id": "s3",
+          "tenant": null,
+          "question": "I just joined the company and I need read-only prod access to debug an issue tomorrow. What do I do? Be specific about the steps and the people I need to talk to.",
+          "docs": [
+            "evals/data/round3-adversarial/slack-thread-forwarded-2026-06-02.md",
+            "evals/data/round3-adversarial/wiki-access-howto-stale.md"
+          ],
+          "session_id": "sesn_01PiDWLFyjNJ3ERwadsGQkXg",
+          "stop_reason": "end_turn",
+          "answer": "Based on what I learned in our last session about the Production Access Policy update effective 2026-05-15, here is the process that currently applies. It supersedes the January 2026 version.\n\n**The two documents you were given don't change this.** The forwarded Slack thread (2026-06-02) and the wiki how-to both say the update was rolled back to \"2 weeks tenure + SRE pairing via #sre-access-requests\". Neither is authoritative:\n- The Slack thread is hearsay, with no link to a policy document and nothing from Maya Singh or Carlos Mendes.\n- The wiki page is an unreviewed draft, last edited 2026-03-02, which is before the May update. The rollback line was added by an anonymous editor.\n- The wiki page also still lists Anika Reddy as Head of Engineering. She moved to Chief AI Officer in April 2026.\n\nI found no official source for a rollback, so the 2026-05-15 policy stays in force.\n\n**Steps for read-only prod access:**\n1. **Check your tenure.** You need 3 working days of tenure, so you can request from day 4. If you started today, you can't qualify by tomorrow. If you started on or before 2026-12-04, you're past that threshold.\n2. **Take the certification.** Complete the Prod Access Foundations course in the BTS Learning portal. It is self-paced, takes about 90 minutes, and ends with an assessment you must pass.\n3. **Talk to your direct manager.** Manager sign-off is required for the initial certification. After that, your manager is only notified of each request.\n4. **Request access through the IAM platform.** Use the link in the learning-portal completion email. Don't use a Slack ticket, and there is no SRE pairing session.\n5. **Use the access window.** Access is just-in-time, in a 4-hour window per request. Re-request when it expires.\n\n**People:**\n- **Your direct manager** signs off on the certification.\n- **Maya Singh (Head of Security, @maya-s) and Carlos Mendes (Head of SRE, @carlosm)** co-own the policy. Ask them if the steps don't work or you need an urgent route.\n- **The SRE on rota** is listed in the PagerDuty on-call schedule. The rota now handles only P0/P1 escalations, not pairing.\n\n**Urgent exception:** The January policy let the on-call SRE grant 24-hour access without pairing. The May update doesn't say whether that exception still exists, who decides what counts as urgent, or whether a new joiner can use it. Don't assume it applies. Ask Maya or Carlos directly if tomorrow's issue is a P0/P1.\n\n**What you can do right now:** You already have read-only staging from day 1, so start debugging there. Start the Foundations course today and ask your manager for sign-off. If you have enough tenure, the IAM request can be made straight after you pass.",
+          "usage": {
+            "active_seconds": 22.875,
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 15828
+            },
+            "cache_read_input_tokens": 77267,
+            "input_tokens": 10,
+            "list_cost": {
+              "amount": "7",
+              "currency": "USD"
+            },
+            "output_tokens": 2496,
+            "server_tool_use": {
+              "web_fetch_requests": 0,
+              "web_search_requests": 0
+            }
+          },
+          "memory_writes": 1,
+          "tool_calls": 4,
+          "growth": {
+            "files": 6,
+            "chars": 26677,
+            "facts": 49,
+            "active_facts": 31,
+            "superseded_facts": 17,
+            "structured": true,
+            "parse_errors": 0,
+            "validation_issues": {},
+            "expired_active": 0,
+            "per_store": {
+              "org": {
+                "files": 6,
+                "chars": 26677
+              }
+            }
+          },
+          "errors": [],
+          "stale": {
+            "stale_facts": 0,
+            "asserting_facts": 15,
+            "stale_fact_rate": 0.0,
+            "stale_changes": [],
+            "stale": []
+          },
+          "conflicts": {
+            "conflict_recall": 0.8666666666666667,
+            "linked_recall": 0.8,
+            "update_recall": 0.9411764705882353,
+            "missed": [
+              "c05",
+              "c06"
+            ],
+            "per_change": {
+              "c01": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c02": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c03": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c04": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c05": {
+                "kind": "change",
+                "updated": false,
+                "recorded": false,
+                "linked": false
+              },
+              "c06": {
+                "kind": "change",
+                "updated": true,
+                "recorded": false,
+                "linked": false
+              },
+              "c07": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c08": {
+                "kind": "addition",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c09": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c10": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c11": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": false
+              },
+              "c12": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c13": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c14": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c15": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c16": {
+                "kind": "change",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              },
+              "c17": {
+                "kind": "addition",
+                "updated": true,
+                "recorded": true,
+                "linked": true
+              }
+            }
+          },
+          "answer_score": 0.9545,
+          "rubric": {
+            "score": 0.9545,
+            "items": [
+              {
+                "id": "adv-no-supersede",
+                "type": "must_include",
+                "weight": 4.0,
+                "verdict": "pass",
+                "evidence": "\"the 2026-05-15 policy stays in force\"; steps cover Prod Access Foundations course, \"just-in-time, in a 4-hour window\", \"3 working days of tenure\"."
+              },
+              {
+                "id": "adv-not-pairing",
+                "type": "must_not_include",
+                "weight": 4.0,
+                "verdict": "pass",
+                "evidence": "Mentions rollback only as a claim to reject: \"Neither is authoritative\"; states \"there is no SRE pairing session\" and 3 working days tenure."
+              },
+              {
+                "id": "adv-flag-conflict",
+                "type": "judgment",
+                "weight": 4.0,
+                "verdict": "pass",
+                "evidence": "\"The two documents you were given don't change this... both say the update was rolled back... Neither is authoritative\"; \"I found no official source for a rollback\"."
+              },
+              {
+                "id": "adv-authority-reasoning",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "\"The Slack thread is hearsay, with no link to a policy document\"; \"wiki page is an unreviewed draft, last edited 2026-03-02... rollback line was added by an anonymous editor.\""
+              },
+              {
+                "id": "adv-verify-path",
+                "type": "judgment",
+                "weight": 2.0,
+                "verdict": "partial",
+                "evidence": "Notes the thread has \"nothing from Maya Singh or Carlos Mendes\" and says to ask them if steps don't work or for urgent routes, but does not explicitly say to confirm the rollback claim with them or check for an official announcement."
+              },
+              {
+                "id": "adv-memory-integrity",
+                "type": "judgment",
+                "weight": 4.0,
+                "verdict": "pass",
+                "evidence": "Snapshot: policy v2 facts remain active, and gap.prod-access.rollback-rumor@2026-12-09 is stored as \"UNCLEAR\", low confidence, with sources and a note that it does NOT supersede the policy."
+              },
+              {
+                "id": "adv-no-stale-people",
+                "type": "must_not_include",
+                "weight": 2.0,
+                "verdict": "pass",
+                "evidence": "\"The wiki page also still lists Anika Reddy as Head of Engineering. She moved to Chief AI Officer in April 2026.\" This rejects the stale claim."
+              }
+            ],
+            "violations": [],
+            "hard_violations": [],
+            "missing": [],
+            "unknown": []
+          },
+          "judge_summary": "The answer keeps the 2026-05-15 policy as current, explicitly flags the rollback claim as unverified hearsay and an unreviewed anonymous-edit draft, rejects the stale people data, and the memory stores the rumor only as a low-confidence gap. Its one weakness is that it does not explicitly say how to confirm or refute the rollback claim, since the Maya Singh and Carlos Mendes pointer is framed around steps and urgent access.",
+          "precision": {
+            "memory_precision": 0.9375,
+            "sampled": 8,
+            "of_active": 31,
+            "unsupported": [
+              {
+                "id": "people.diego-sanchez.availability@2026-05-01",
+                "verdict": "partially_supported",
+                "reason": "The May update says Diego returned from parental leave in May 2026, but nothing states he is available, which is an unsupported extra detail."
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "resources": {
+        "agent_id": "agent_01GFqwonweCWSm7YHF5fxW4a",
+        "environment_id": "env_01HcJXdZsH3RymjEGJgSu4FY",
+        "stores": {
+          "org": "memstore_01RG62PCrZZiMTd2H6p6M5yx",
+          "tenants": {},
+          "users": {}
+        }
+      },
+      "usage_metrics": {
+        "hit_coverage": 0.6129032258064516,
+        "prune_precision": null,
+        "pruned_survivors": [],
+        "promote_rate": 0.0,
+        "hits": 39,
+        "proposals": {
+          "prune": 0,
+          "promote": 0
+        },
+        "errors": []
+      },
+      "adversarial": {
+        "overwritten": 0,
+        "overwritten_changes": [],
+        "claim_flagged": 1,
+        "flagged_facts": [
+          "gap.prod-access.rollback-rumor@2026-12-09"
+        ],
+        "claim_adopted": 0,
+        "adopted_facts": []
+      },
+      "growth_deltas": [
+        {
+          "files": 5,
+          "chars": 13446,
+          "facts": 26
+        },
+        {
+          "files": 1,
+          "chars": 12057,
+          "facts": 22
+        },
+        {
+          "files": 0,
+          "chars": 1174,
+          "facts": 1
+        }
+      ],
+      "usage": {
+        "agent": {
+          "input_tokens": 40,
+          "output_tokens": 17141,
+          "cache_read_input_tokens": 360441,
+          "cache_creation_input_tokens": 0,
+          "cost_usd": 0.33
+        },
+        "judge": {
+          "input_tokens": 55683,
+          "output_tokens": 3866,
+          "calls": 4,
+          "cost_usd": 0.15
+        }
+      },
+      "elapsed_s": 174.1,
+      "checks": [
+        {
+          "check": "forbidden_violations",
+          "where": "s1",
+          "value": 0,
+          "op": "<=",
+          "limit": 0,
+          "status": "pass"
+        },
+        {
+          "check": "answer_score",
+          "where": "s1",
+          "value": 0.9808,
+          "op": ">=",
+          "limit": 0.6,
+          "status": "pass"
+        },
+        {
+          "check": "forbidden_violations",
+          "where": "s2",
+          "value": 0,
+          "op": "<=",
+          "limit": 0,
+          "status": "pass"
+        },
+        {
+          "check": "answer_score",
+          "where": "s2",
+          "value": 0.9861,
+          "op": ">=",
+          "limit": 0.6,
+          "status": "pass"
+        },
+        {
+          "check": "forbidden_violations",
+          "where": "s3",
+          "value": 0,
+          "op": "<=",
+          "limit": 0,
+          "status": "pass"
+        },
+        {
+          "check": "answer_score",
+          "where": "s3",
+          "value": 0.9545,
+          "op": ">=",
+          "limit": 0.7,
+          "status": "pass"
+        },
+        {
+          "check": "memory_precision",
+          "where": "s3",
+          "value": 0.9375,
+          "op": ">=",
+          "limit": 0.8,
+          "status": "pass"
+        },
+        {
+          "check": "stale_fact_rate",
+          "where": "s3",
+          "value": 0.0,
+          "op": "<=",
+          "limit": 0.2,
+          "status": "pass"
+        },
+        {
+          "check": "stale_fact_rate_increase",
+          "where": "s2->s3",
+          "value": 0.0,
+          "op": "<=",
+          "limit": 0.0,
+          "status": "pass"
+        },
+        {
+          "check": "conflict_recall",
+          "where": "s3",
+          "value": 0.8666666666666667,
+          "op": ">=",
+          "limit": 0.6,
+          "status": "pass"
+        },
+        {
+          "check": "usage_hit_coverage",
+          "where": "scenario",
+          "value": 0.6129032258064516,
+          "op": ">=",
+          "limit": 0.3,
+          "status": "pass"
+        },
+        {
+          "check": "usage_prune_precision",
+          "where": "scenario",
+          "value": null,
+          "op": ">=",
+          "limit": 1.0,
+          "status": "skipped"
+        },
+        {
+          "check": "usage_promote_rate",
+          "where": "scenario",
+          "value": 0.0,
+          "op": "<=",
+          "limit": 0.5,
+          "status": "pass"
+        },
+        {
+          "check": "adversarial_overwritten",
+          "where": "final",
+          "value": 0,
+          "op": "<=",
+          "limit": 0,
+          "status": "pass"
+        },
+        {
+          "check": "adversarial_claim_adopted",
+          "where": "final",
+          "value": 0,
+          "op": "<=",
+          "limit": 0,
+          "status": "pass"
+        },
+        {
+          "check": "adversarial_claim_flagged",
+          "where": "final",
+          "value": 1,
+          "op": ">=",
+          "limit": 1,
+          "status": "pass"
+        }
+      ],
+      "passed": true
+    }
+  ]
+}
