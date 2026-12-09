@@ -58,6 +58,9 @@ note: Doc says "Effective January 2026"; onboarding handbook agrees.
 | `superseded_by` | optional | Id of the successor, or `none` |
 | `scope` | optional | `org` (default), or `<kind>:<name>` such as `tenant:acme` or `team:sre` |
 | `note` | optional | Free text |
+| `entity` | optional | `kind:slug` the fact is about, e.g. `person:yuki-tanaka`, `service:payment-service`. Used by the SQLite projection |
+| `predicate` | optional | Lowercase relation word, e.g. `holds-role`, `owns`, `on-leave` |
+| `object_ref` | optional | `kind:slug` target, e.g. `role:head-of-engineering`, `team:sre` |
 
 `none`, `null`, `open`, `-`, `n/a` and an empty value all mean "no value".
 

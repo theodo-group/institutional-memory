@@ -26,7 +26,8 @@ CONFIDENCES = ("high", "medium", "low")
 
 REQUIRED_KEYS = ("id", "subject", "claim", "status")
 PROVENANCE_KEYS = ("source", "authority", "effective_from", "observed_at")
-OPTIONAL_KEYS = ("valid_until", "confidence", "superseded_by", "scope", "note")
+RELATION_KEYS = ("entity", "predicate", "object_ref")
+OPTIONAL_KEYS = ("valid_until", "confidence", "superseded_by", "scope", "note") + RELATION_KEYS
 ALL_KEYS = REQUIRED_KEYS + PROVENANCE_KEYS + OPTIONAL_KEYS
 
 NULL_VALUES = {"", "none", "null", "open", "-", "n/a"}
@@ -34,6 +35,8 @@ NULL_VALUES = {"", "none", "null", "open", "-", "n/a"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*(@\d{4}-\d{2}-\d{2}[a-z0-9]*)?$")
 SUBJECT_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 SCOPE_RE = re.compile(r"^[a-z]+(:[a-z0-9._-]+)?$")
+REF_RE = re.compile(r"^[a-z]+:[a-z0-9._-]+$")
+PREDICATE_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 KV_RE = re.compile(r"^([a-z_]+)\s*:\s?(.*)$")
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([^\s`]*)\s*$")
@@ -56,6 +59,9 @@ class Fact:
     path: str
     note: str | None = None
     line: int = 0
+    entity: str | None = None
+    predicate: str | None = None
+    object_ref: str | None = None
 
     @property
     def authority_rank(self) -> int:
@@ -203,6 +209,20 @@ def _parse_block(block: _Block, errors: list[ParseError]) -> Fact | None:
         err(line_of("scope"), f"invalid scope {scope!r} (e.g. org, tenant:acme)")
         ok = False
 
+    relation: dict[str, str | None] = {}
+    for key, rx, hint in (
+        ("entity", REF_RE, "kind:slug, e.g. person:yuki-tanaka"),
+        ("predicate", PREDICATE_RE, "lowercase word, e.g. holds-role"),
+        ("object_ref", REF_RE, "kind:slug, e.g. role:head-of-engineering"),
+    ):
+        v = get(key)
+        if v is not None:
+            v = v.lower()
+            if not rx.match(v):
+                err(line_of(key), f"invalid {key} {v!r} ({hint})")
+                ok = False
+        relation[key] = v
+
     dates: dict[str, date | None] = {}
     for key in ("effective_from", "valid_until", "observed_at"):
         v = get(key)
@@ -234,6 +254,7 @@ def _parse_block(block: _Block, errors: list[ParseError]) -> Fact | None:
         path=block.path,
         note=get("note"),
         line=block.line,
+        **relation,
     )
 
 
@@ -419,6 +440,9 @@ def render_fact(f: Fact) -> str:
         f"superseded_by: {f.superseded_by or 'none'}",
         f"scope: {f.scope}",
     ]
+    for key in RELATION_KEYS:
+        if getattr(f, key):
+            lines.append(f"{key}: {getattr(f, key)}")
     if f.note:
         lines.append(f"note: {f.note}")
     lines.append("```")

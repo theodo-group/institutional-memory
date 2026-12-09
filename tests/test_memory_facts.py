@@ -412,6 +412,27 @@ def test_indented_block_inside_list():
     assert errors == [] and facts[0].id == "s.a"
 
 
+def test_optional_relation_keys():
+    text = block(
+        subject="people.role.head-of-engineering",
+        entity="person:yuki-tanaka",
+        predicate="holds-role",
+        object_ref="Role:Head-of-Engineering",
+    )
+    facts, errors = parse_file("/people.md", text)
+    assert errors == []
+    f = facts[0]
+    assert (f.entity, f.predicate, f.object_ref) == ("person:yuki-tanaka", "holds-role", "role:head-of-engineering")
+    again, _ = parse_file("/x.md", render_fact(f))
+    assert (again[0].entity, again[0].predicate, again[0].object_ref) == (f.entity, f.predicate, f.object_ref)
+
+    facts, _ = parse_file("/people.md", block(subject="s.a"))
+    assert facts[0].entity is None and facts[0].object_ref is None
+
+    facts, errors = parse_file("/people.md", block(subject="s.a", entity="Yuki Tanaka"))
+    assert facts == [] and "invalid entity" in errors[0].message
+
+
 def test_null_spellings():
     text = block(subject="s.a", valid_until="", superseded_by="null")
     facts, errors = parse_file("/a.md", text)

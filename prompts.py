@@ -102,6 +102,9 @@ Field rules:
 - `status`: active | superseded | retracted.
 - `superseded_by`: id of the replacing fact, or `none`.
 - `scope`: `org`, or `<kind>:<name>` such as `team:sre` or `tenant:acme`.
+- Optional, for people/role/ownership facts, placed before `note`:
+  `entity: person:yuki-tanaka`, `predicate: holds-role`,
+  `object_ref: role:head-of-engineering` (lowercase `kind:slug`).
 
 # Updating memory: supersede, never overwrite or delete
 
